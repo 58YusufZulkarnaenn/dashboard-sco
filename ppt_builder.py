@@ -1,4 +1,5 @@
 """PPT Report Builder — single-page simplified UI (setup → slide expanders → generate)."""
+import streamlit as st
 import io
 import os
 import hashlib
