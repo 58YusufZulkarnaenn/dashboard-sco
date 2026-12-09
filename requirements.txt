@@ -9,3 +9,4 @@ requests
 pydeck
 python-pptx
 matplotlib
+pymupdf
