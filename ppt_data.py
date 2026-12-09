@@ -109,7 +109,9 @@ def _daily_and_cumulative(df: pd.DataFrame, month: pd.Period) -> tuple:
     import calendar
     n_days = calendar.monthrange(month.year, month.month)[1]
     all_days = pd.date_range(start=f"{month.year}-{month.month:02d}-01", end=f"{month.year}-{month.month:02d}-{n_days}", freq="D").date
-    g = df.groupby(df["Date"].dt.date, as_index=False).agg(Revenue=("Revenue", "sum"), Shipments=("Revenue", "count")).rename(columns={"Date": "Date_Only"})
+    work = df.copy()
+    work["Date_Only"] = work["Date"].dt.date
+    g = work.groupby("Date_Only", as_index=False).agg(Revenue=("Revenue", "sum"), Shipments=("Revenue", "count"))
     full = pd.DataFrame({"Date_Only": list(all_days)})
     merged = full.merge(g, on="Date_Only", how="left").fillna({"Revenue": 0, "Shipments": 0})
     merged["CumulativeRevenue"] = merged["Revenue"].cumsum()
