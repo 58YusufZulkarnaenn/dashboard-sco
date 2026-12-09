@@ -59,31 +59,35 @@ def slide_cover(prs, rd, logo_bytes):
 def slide_summary(prs, rd, logo_bytes, theme, num_fmt, show_table=True):
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_background(slide, WHITE)
-    add_header_bar(slide, "Revenue vs Target - Summary", _subtitle_standard(rd))
+    add_header_bar(slide, "Executive Summary", _subtitle_standard(rd))
     abbr = (num_fmt == "abbr")
-    
-    left_x, top_y, card_w, card_h, gap = Inches(0.4), Inches(1.5), Inches(3.0), Inches(1.15), Inches(0.15)
+    avg = rd.revenue_curr / rd.shipments_curr if rd.shipments_curr else 0
+    delta = rd.revenue_curr - rd.revenue_prev
+    growth = (delta / rd.revenue_prev * 100) if rd.revenue_prev else 0
+    growth_label = format_pct(growth) if rd.revenue_prev else ("Baru" if rd.revenue_curr > 0 else "—")
     cards = [
-        ("Target Revenue", "[ ISI MANUAL ]", f"{format_month_id(rd.curr_month)}", GREY_MUTED),
-        ("Realisasi Revenue", format_rupiah(rd.revenue_curr, abbreviated=abbr), f"{rd.shipments_curr} shipment", theme["primary"]),
-        ("Achievement vs Target", "[ ISI MANUAL ]", "—", GREY_MUTED),
-        ("Selisih vs Target", "[ ISI MANUAL ]", "—", GREY_MUTED),
+        ("Total Revenue", format_rupiah(rd.revenue_curr, abbreviated=abbr), f"MoM {growth_label}", theme["primary"] if delta >= 0 else RED_DOWN),
+        ("Total Shipment", format_number(rd.shipments_curr), f"Prev: {format_number(rd.shipments_prev)}", theme["primary"]),
+        ("Average Revenue / Shipment", format_rupiah(avg, abbreviated=abbr), "Nilai rata-rata per shipment", theme["primary"]),
+        ("Customer Aktif", format_number(rd.active_cust_curr), f"Prev: {format_number(rd.active_cust_prev)}", theme["primary"]),
     ]
-    for i, (label, val, sub, vc) in enumerate(cards):
-        add_kpi_card(slide, left_x, top_y + (card_h + gap) * i, card_w, card_h, label, val, sub, value_color=vc)
-
+    card_w, card_h, gap = Inches(3.0), Inches(1.25), Inches(.15)
+    for i, (label, value, sub, color) in enumerate(cards):
+        add_kpi_card(slide, Inches(.4)+(card_w+gap)*i, Inches(1.55), card_w, card_h, label, value, sub, value_color=color)
+    growth_note = format_pct(growth, signed=False) if rd.revenue_prev else "basis pembanding 0; growth tidak dapat dihitung"
+    delta_text = f"Revenue {'naik' if delta >= 0 else 'turun'} {format_rupiah(abs(delta), abbreviated=abbr)} ({growth_note}). "
+    if rd.top_growth_segment:
+        delta_text += f"Segmen dengan pertumbuhan relatif tertinggi: {rd.top_growth_segment['segment']}. "
+    if rd.highest_day:
+        delta_text += f"Hari revenue tertinggi: {rd.highest_day['date'].strftime('%d %B')} ({format_rupiah(rd.highest_day['revenue'], abbreviated=abbr)})."
+    _insight_bar(slide, delta_text, Inches(3.05), theme)
     if show_table:
-        right_x, right_w = Inches(3.7), SLIDE_W - Inches(4.1)
-        add_text(slide, right_x, Inches(1.5), right_w, Inches(0.4), "Perbandingan Realisasi", size=13, bold=True, color=theme["primary"])
-        prev_rev, curr_rev = rd.revenue_prev, rd.revenue_curr
-        delta, growth = curr_rev - prev_rev, ((curr_rev - prev_rev) / prev_rev * 100 if prev_rev > 0 else 0.0)
-        table_data = [
-            ["", format_month_id(rd.prev_month), format_month_id(rd.curr_month)],
-            ["Target", "—", "—"], ["Realisasi", format_rupiah(prev_rev, abbreviated=abbr), format_rupiah(curr_rev, abbreviated=abbr)],
-            ["Selisih", "—", format_rupiah(delta, abbreviated=abbr)], ["Achievement", "—", "—"], ["Growth MoM", "—", format_pct(growth)],
-        ]
-        _table(slide, right_x, Inches(2.0), right_w, Inches(2.6), table_data, col_widths=[1.2, 1.5, 1.5], font_size=10, header_color=theme["primary"])
-    
+        table_data = [["Metrik", format_month_id(rd.prev_month), format_month_id(rd.curr_month), "Perubahan"],
+            ["Revenue", format_rupiah(rd.revenue_prev, abbreviated=abbr), format_rupiah(rd.revenue_curr, abbreviated=abbr), growth_label],
+            ["Shipment", format_number(rd.shipments_prev), format_number(rd.shipments_curr), f"{rd.shipments_curr-rd.shipments_prev:+,}".replace(",", ".")],
+            ["Customer Aktif", format_number(rd.active_cust_prev), format_number(rd.active_cust_curr), f"{rd.active_cust_curr-rd.active_cust_prev:+,}".replace(",", ".")],
+            ["Berat (kg)", format_number(int(rd.weight_prev)), format_number(int(rd.weight_curr)), f"{rd.weight_curr-rd.weight_prev:+,.0f}".replace(",", ".")]]
+        _table(slide, Inches(.4), Inches(3.9), SLIDE_W-Inches(.8), Inches(2.35), table_data, col_widths=[1.4, 2.2, 2.2, 1.4], font_size=10, header_color=theme["primary"])
     add_footer(slide, IDX["summary"])
 
 def slide_cumulative(prs, rd, logo_bytes, theme, chart_type, num_fmt, show_table=True):
@@ -116,13 +120,14 @@ def slide_mom(prs, rd, logo_bytes, theme, chart_type, num_fmt, show_table=True):
     prev_rev, curr_rev = rd.revenue_prev, rd.revenue_curr
     delta, growth = curr_rev - prev_rev, ((curr_rev - prev_rev) / prev_rev * 100 if prev_rev > 0 else 0.0)
     growth_color = GREEN_UP if delta >= 0 else RED_DOWN
+    growth_label = format_pct(growth) if prev_rev > 0 else ("Baru" if curr_rev > 0 else "—")
     abbr = (num_fmt == "abbr")
 
     card_w, card_h, gap, top_y = Inches(2.95), Inches(1.0), Inches(0.15), Inches(1.5)
     xs = [Inches(0.4) + (card_w + gap) * i for i in range(4)]
     add_kpi_card(slide, xs[0], top_y, card_w, card_h, f"Revenue {format_month_id(rd.prev_month)}", format_rupiah(prev_rev, abbreviated=abbr), value_color=theme["primary"])
     add_kpi_card(slide, xs[1], top_y, card_w, card_h, f"Revenue {format_month_id(rd.curr_month)}", format_rupiah(curr_rev, abbreviated=abbr), value_color=theme["primary"])
-    add_kpi_card(slide, xs[2], top_y, card_w, card_h, "Pertumbuhan MoM", format_pct(growth), value_color=growth_color)
+    add_kpi_card(slide, xs[2], top_y, card_w, card_h, "Pertumbuhan MoM", growth_label, value_color=growth_color)
     add_kpi_card(slide, xs[3], top_y, card_w, card_h, "Selisih", format_rupiah(delta, abbreviated=abbr), value_color=growth_color)
 
     chart_w = Inches(7.0) if show_table else SLIDE_W - Inches(0.8)
@@ -137,7 +142,7 @@ def slide_mom(prs, rd, logo_bytes, theme, chart_type, num_fmt, show_table=True):
                 vp = float(rd.segment_top_prev[rd.segment_top_prev["Segment"] == seg]["Revenue"].sum())
                 g = f"{(vc - vp) / vp * 100:+.1f}%".replace(".", ",") if vp > 0 else ("Baru" if vc > 0 else "—")
                 table_data.append([seg, format_rupiah(vp, abbreviated=abbr), format_rupiah(vc, abbreviated=abbr), g])
-            table_data.append(["Total", format_rupiah(prev_rev, abbreviated=abbr), format_rupiah(curr_rev, abbreviated=abbr), format_pct(growth)])
+            table_data.append(["Total", format_rupiah(prev_rev, abbreviated=abbr), format_rupiah(curr_rev, abbreviated=abbr), growth_label])
             _table(slide, Inches(7.6), Inches(2.8), SLIDE_W - Inches(8.0), Inches(2.0), table_data, col_widths=[1.5, 1.3, 1.3, 0.9], font_size=9, header_color=theme["primary"])
     add_footer(slide, IDX["mom"])
 
@@ -172,76 +177,96 @@ def slide_segment(prs, rd, logo_bytes, theme, num_fmt, chart_type="donut", show_
             _table(slide, Inches(6.2), Inches(1.5), SLIDE_W - Inches(6.6), Inches(4.5), table_data, col_widths=[1.8, 0.8, 1.5, 0.8, 1.2], font_size=9, header_color=theme["primary"])
     add_footer(slide, IDX["segment"])
 
-def slide_productivity(prs, rd, logo_bytes, theme, num_fmt, show_table=True):
+def slide_productivity(prs, rd, logo_bytes, theme, num_fmt, show_table=True, chart_type="horizontal bar"):
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_background(slide, WHITE)
     add_header_bar(slide, "Productivity - KPI Entry per SCO", _subtitle_standard(rd))
-    
     import calendar
     n_days = calendar.monthrange(rd.curr_month.year, rd.curr_month.month)[1]
     abbr = (num_fmt == "abbr")
-    
-    add_kpi_card(slide, Inches(0.4), Inches(1.5), Inches(3.95), Inches(1.05), f"Total Entry {format_month_id(rd.curr_month)}", format_number(rd.shipments_curr), f"Prev: {format_number(rd.shipments_prev)}", value_color=theme["primary"])
-    add_kpi_card(slide, Inches(4.5), Inches(1.5), Inches(3.95), Inches(1.05), "Rata-rata Entry/Hari", f"{rd.shipments_curr / n_days:.0f}", f"Prev: {rd.shipments_prev / n_days:.0f}", value_color=theme["primary"])
-    add_kpi_card(slide, Inches(8.6), Inches(1.5), Inches(3.95), Inches(1.05), "SCO Aktif", f"{rd.sco_curr['SCO'].nunique() if not rd.sco_curr.empty else 0}", "Entry per SCO (rata-rata)", value_color=theme["primary"])
-
-    if not rd.sco_curr.empty and show_table:
-        merged = rd.sco_curr.merge(rd.sco_prev[["SCO", "Shipments"]].rename(columns={"Shipments": "PrevEntry"}), on="SCO", how="left").fillna({"PrevEntry": 0})
+    add_kpi_card(slide, Inches(.4), Inches(1.35), Inches(3.95), Inches(.95), "Total Entry", format_number(rd.shipments_curr), f"Prev: {format_number(rd.shipments_prev)}", value_color=theme["primary"])
+    add_kpi_card(slide, Inches(4.5), Inches(1.35), Inches(3.95), Inches(.95), "Rata-rata Entry/Hari", f"{rd.shipments_curr / n_days:.1f}", f"Basis {n_days} hari kalender", value_color=theme["primary"])
+    add_kpi_card(slide, Inches(8.6), Inches(1.35), Inches(3.95), Inches(.95), "SCO Aktif", f"{rd.sco_curr['SCO'].nunique() if not rd.sco_curr.empty else 0}", "SCO dengan transaksi", value_color=theme["primary"])
+    merged = pd.DataFrame()
+    if not rd.sco_curr.empty:
+        merged = rd.sco_curr.merge(rd.sco_prev[["SCO", "Shipments"]].rename(columns={"Shipments":"PrevEntry"}), on="SCO", how="left").fillna({"PrevEntry":0})
         merged["PrevEntry"] = merged["PrevEntry"].astype(int)
         merged["Delta"] = merged["Shipments"] - merged["PrevEntry"]
         merged["EntryPerDay"] = (merged["Shipments"] / n_days).round(1) if n_days else 0
         merged = merged.sort_values("Shipments", ascending=False)
-
-        table_data = [["SCO", "Entry Prev", "Entry Curr", "Δ", "Revenue Curr", "Entry/hari"]]
-        for _, r in merged.iterrows():
-            table_data.append([r["SCO"], format_number(int(r["PrevEntry"])), format_number(int(r["Shipments"])), f"{r['Delta']:+d}", format_rupiah(r["Revenue"], abbreviated=abbr), f"{r['EntryPerDay']:.0f}"])
-        table_data.append(["Total", format_number(rd.shipments_prev), format_number(rd.shipments_curr), f"{rd.shipments_curr - rd.shipments_prev:+d}", format_rupiah(rd.revenue_curr, abbreviated=abbr), f"{rd.shipments_curr / n_days:.0f}"])
-        _table(slide, Inches(0.4), Inches(3.0), SLIDE_W - Inches(0.8), Inches(3.0), table_data, col_widths=[1.3, 1.0, 1.0, 0.7, 1.3, 0.9], font_size=10, header_color=theme["primary"])
+    if chart_type != "none" and not merged.empty:
+        png = ch.sco_chart(merged, theme, chart_type=chart_type, figsize=(11, 2.4 if show_table else (11, 4.2)))
+        add_picture(slide, png, Inches(.5), Inches(2.45), width=SLIDE_W-Inches(1), height=Inches(2.2 if show_table else 3.8))
+    if show_table and not merged.empty:
+        table_data = [["SCO", "Entry Prev", "Entry Curr", "Δ", "Revenue Curr", "Entry/Hari"]]
+        for _, r in merged.head(10).iterrows():
+            table_data.append([str(r["SCO"]), format_number(int(r["PrevEntry"])), format_number(int(r["Shipments"])), f"{int(r['Delta']):+d}", format_rupiah(r["Revenue"], abbreviated=abbr), f"{r['EntryPerDay']:.1f}"])
+        table_data.append(["Total", format_number(rd.shipments_prev), format_number(rd.shipments_curr), f"{rd.shipments_curr-rd.shipments_prev:+d}", format_rupiah(rd.revenue_curr, abbreviated=abbr), f"{rd.shipments_curr/n_days:.1f}"])
+        _table(slide, Inches(.4), Inches(4.85 if chart_type != "none" else 2.65), SLIDE_W-Inches(.8), Inches(1.65 if chart_type != "none" else 3.6), table_data, col_widths=[1.3,1,1,.7,1.5,1], font_size=9, header_color=theme["primary"])
+    elif merged.empty:
+        _placeholder_block(slide, "Data SCO belum tersedia", "Periksa kolom SCO pada data sumber.")
     add_footer(slide, IDX["productivity"])
 
-def slide_new_member(prs, rd, logo_bytes):
+def slide_new_member(prs, rd, logo_bytes, manual_data=None):
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_background(slide, WHITE)
     add_header_bar(slide, "Pencapaian New Member", _subtitle_standard(rd))
-    _placeholder_block(slide, "Data New Member — Silakan Isi Manual", "Data new member berasal dari sistem terpisah.\nSilakan isi tabel/catatan berikut sesuai data dari tim terkait:\n\n• Total new member bulan ini\n• Perbandingan dengan bulan sebelumnya\n• Breakdown per SCO (jika ada)")
+    data = manual_data or {}
+    curr = int(data.get("current", 0) or 0); prev = int(data.get("previous", 0) or 0)
+    delta = curr-prev; growth = (delta/prev*100) if prev else 0
+    growth_label = format_pct(growth) if prev else ("Baru" if curr > 0 else "—")
+    add_kpi_card(slide, Inches(.6), Inches(1.55), Inches(3.8), Inches(1.25), "New Member Bulan Ini", format_number(curr), f"Periode {format_month_id(rd.curr_month)}", value_color=NAVY)
+    add_kpi_card(slide, Inches(4.75), Inches(1.55), Inches(3.8), Inches(1.25), "Bulan Sebelumnya", format_number(prev), format_month_id(rd.prev_month), value_color=NAVY)
+    add_kpi_card(slide, Inches(8.9), Inches(1.55), Inches(3.8), Inches(1.25), "Growth", growth_label, f"Selisih {delta:+,}".replace(",", "."), value_color=GREEN_UP if delta >= 0 else RED_DOWN)
+    note = str(data.get("note", "")).strip()
+    if note: _insight_bar(slide, note, Inches(3.05), THEMES["jne"])
+    sco_rows = data.get("sco", []) or []
+    if sco_rows:
+        table_data=[["SCO", "New Member"]]
+        for row in sco_rows:
+            if str(row.get("sco", "")).strip(): table_data.append([row.get("sco"), format_number(int(row.get("count",0) or 0))])
+        _table(slide, Inches(.6), Inches(3.85 if note else 3.2), SLIDE_W-Inches(1.2), Inches(2.5), table_data, col_widths=[3,1], font_size=10)
+    else:
+        _placeholder_block(slide, "Breakdown per SCO belum diisi", "Input total New Member dan catatan tetap ditampilkan. Tambahkan rincian per SCO dari panel PPT Report bila tersedia.")
     add_footer(slide, IDX["new_member"])
 
-def _slide_top_customer(prs, rd, logo_bytes, segment: str, page_idx: int, theme, num_fmt, top_n=20):
+def _slide_top_customer(prs, rd, logo_bytes, segment: str, page_idx: int, theme, num_fmt, top_n=20, chart_type="none", show_table=True):
     seg_label = "CASH" if segment == "Cash Basis" else "CASHLESS"
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_background(slide, WHITE)
     add_header_bar(slide, f"Top {top_n} Customer {seg_label}", _subtitle_standard(rd))
-    
-    top = rd.top_cash if segment == "Cash Basis" else rd.top_cashless
-    if top is None or top.empty:
-        _placeholder_block(slide, f"Tidak ada data customer {seg_label}", "Silakan isi manual.")
-        add_footer(slide, page_idx); return
-
-    top = top.head(top_n) # Limit data
-    
-    abbr = (num_fmt == "abbr")
-    table_data = [["No", "Customer", "Rev Prev", "Rev Curr", "Growth", "Shpmt", "Share"]]
-    for _, r in top.iterrows():
-        table_data.append([str(int(r["No"])), str(r["Customer"])[:35], format_rupiah(float(r["RevPrev"]), abbreviated=abbr), format_rupiah(float(r["RevCurr"]), abbreviated=abbr), str(r["Growth"]), format_number(int(r["Shipments"])), f"{r['Share']:.1f}%".replace(".", ",")])
-    
-    tbl_h = Inches(0.4) * (top_n + 1) # Dynamic height
-    max_h = Inches(6.0) # Max height to avoid footer overlap
-    tbl_h = min(tbl_h, max_h)
-    
-    _table(slide, Inches(0.4), Inches(1.5), SLIDE_W - Inches(0.8), tbl_h, table_data, col_widths=[0.4, 3.0, 1.2, 1.2, 0.9, 0.9, 0.8], font_size=8 if top_n > 20 else 9, header_color=theme["primary"])
+    top = (rd.top_cash if segment == "Cash Basis" else rd.top_cashless)
+    top = top.head(top_n).copy() if top is not None and not top.empty else pd.DataFrame()
+    if top.empty:
+        _placeholder_block(slide, f"Tidak ada data customer {seg_label}", "Data customer pada periode ini belum tersedia.")
+    else:
+        abbr = (num_fmt == "abbr")
+        if chart_type != "none":
+            png = ch.customer_chart(top, theme, chart_type=chart_type, figsize=(5.0, 4.6))
+            add_picture(slide, png, Inches(.35), Inches(1.55), width=Inches(5.0), height=Inches(4.8))
+        if show_table:
+            table_data = [["No", "Customer", "Rev Prev", "Rev Curr", "Growth", "Shpmt", "Share"]]
+            for _, r in top.iterrows():
+                table_data.append([str(int(r["No"])), str(r["Customer"])[:26], format_rupiah(float(r["RevPrev"]), abbreviated=abbr), format_rupiah(float(r["RevCurr"]), abbreviated=abbr), str(r["Growth"]), format_number(int(r["Shipments"])), f"{r['Share']:.1f}%".replace(".", ",")])
+            if chart_type == "none":
+                _table(slide, Inches(.4), Inches(1.5), SLIDE_W-Inches(.8), Inches(5.55), table_data, col_widths=[.4,2.8,1.2,1.2,.8,.8,.8], font_size=8 if top_n>20 else 9, header_color=theme["primary"])
+            else:
+                _table(slide, Inches(5.45), Inches(1.5), SLIDE_W-Inches(5.8), Inches(5.55), table_data, col_widths=[.35,2.0,1.0,1.0,.7,.65,.65], font_size=7, header_color=theme["primary"])
     add_footer(slide, page_idx)
 
-def slide_top_cash(prs, rd, logo_bytes, theme, num_fmt, top_n=20):
-    _slide_top_customer(prs, rd, logo_bytes, "Cash Basis", IDX["top_cash"], theme, num_fmt, top_n=top_n)
 
-def slide_top_cashless(prs, rd, logo_bytes, theme, num_fmt, top_n=20):
-    _slide_top_customer(prs, rd, logo_bytes, "Cashless", IDX["top_cashless"], theme, num_fmt, top_n=top_n)
+def slide_top_cash(prs, rd, logo_bytes, theme, num_fmt, top_n=20, chart_type="none", show_table=True):
+    _slide_top_customer(prs, rd, logo_bytes, "Cash Basis", IDX["top_cash"], theme, num_fmt, top_n=top_n, chart_type=chart_type, show_table=show_table)
+
+
+def slide_top_cashless(prs, rd, logo_bytes, theme, num_fmt, top_n=20, chart_type="none", show_table=True):
+    _slide_top_customer(prs, rd, logo_bytes, "Cashless", IDX["top_cashless"], theme, num_fmt, top_n=top_n, chart_type=chart_type, show_table=show_table)
 
 def slide_highlight(prs, rd, logo_bytes, theme):
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_background(slide, WHITE)
     add_header_bar(slide, "Highlight", _subtitle_standard(rd))
-    cells = [("Achievement Target", "[ ISI MANUAL ]", f"Realisasi {format_rupiah(rd.revenue_curr, abbreviated=False)}.")]
+    cells = [("Total Revenue", format_rupiah(rd.revenue_curr, abbreviated=False), f"{format_number(rd.shipments_curr)} shipment tercatat.")]
     delta = rd.revenue_curr - rd.revenue_prev
     growth = (delta / rd.revenue_prev * 100) if rd.revenue_prev > 0 else 0
     cells.append((f"Revenue vs {format_month_id(rd.prev_month)}", format_pct(growth), f"{format_rupiah(rd.revenue_prev, abbreviated=False)} → {format_rupiah(rd.revenue_curr, abbreviated=False)}"))
@@ -264,13 +289,19 @@ def slide_highlight(prs, rd, logo_bytes, theme):
         add_text(slide, x + Inches(0.2), y + Inches(1.5), box_w - Inches(0.3), Inches(0.6), sub, size=9, color=GREY_TEXT)
     add_footer(slide, IDX["highlight"])
 
-def slide_problem_solving(prs, rd, logo_bytes, theme):
+def slide_problem_solving(prs, rd, logo_bytes, theme, problem_rows=None):
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_background(slide, WHITE)
-    add_header_bar(slide, "Problem Solving", _subtitle_standard(rd))
-    table_data = [["No", "Problem", "Data / Fakta", "Solusi"]] + [[str(i), "", "", ""] for i in range(1, 6)]
-    _table(slide, Inches(0.4), Inches(1.5), SLIDE_W - Inches(0.8), Inches(4.5), table_data, col_widths=[0.4, 2.5, 3.0, 3.0], font_size=11, header_color=theme["primary"])
-    add_text(slide, Inches(0.4), Inches(6.2), SLIDE_W - Inches(0.8), Inches(0.5), "Silakan isi problem, data/fakta pendukung, dan solusi sesuai analisis manual.", size=10, italic=True, color=GREY_MUTED)
+    add_header_bar(slide, "Problem Solving & Action Plan", _subtitle_standard(rd))
+    rows = problem_rows or []
+    table_data = [["No", "Problem", "Data / Fakta", "Akar Masalah", "Action Plan", "PIC / Status"]]
+    for i, row in enumerate(rows, 1):
+        vals = [row.get("problem", ""), row.get("facts", ""), row.get("cause", ""), row.get("action", ""), f"{row.get('pic','')}\n{row.get('status','')}\n{row.get('due','')}"]
+        table_data.append([str(i)] + vals)
+    if len(table_data) == 1:
+        table_data += [[str(i), "", "", "", "", ""] for i in range(1, 5)]
+    _table(slide, Inches(.35), Inches(1.55), SLIDE_W-Inches(.7), Inches(4.95), table_data, col_widths=[.35,1.7,2.0,1.7,2.2,1.2], font_size=8, header_font_size=8, header_color=theme["primary"])
+    add_text(slide, Inches(.4), Inches(6.55), SLIDE_W-Inches(.8), Inches(.3), "Fokus: masalah berbasis fakta, tindakan terukur, PIC, dan tenggat penyelesaian.", size=9, italic=True, color=GREY_MUTED)
     add_footer(slide, IDX["problem"])
 
 def slide_closing(prs, rd, logo_bytes):
