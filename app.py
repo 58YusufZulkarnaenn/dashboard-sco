@@ -9,6 +9,7 @@ import requests
 from header_photo_data import HEADER_PHOTO_B64
 from streamlit_lottie import st_lottie
 import sqlite3
+from export_ppt import build_report_pptx, load_target_df, segment_mapping_preview, default_prev, Period
 
 # ==========================================
 # 1. SETTING HALAMAN & INJEKSI CSS PREMIUM
@@ -562,6 +563,67 @@ st.sidebar.markdown("---")
 st.sidebar.header("📥 Export Data")
 csv_data = df_filtered.to_csv(index=False).encode('utf-8')
 st.sidebar.download_button(label=f"Download Rekap {selected_kpi} (CSV)", data=csv_data, file_name=f"Data_Export_{selected_kpi}.csv", mime='text/csv')
+
+# ==========================================
+    # EXPORT LAPORAN PPT
+    # ==========================================
+    st.sidebar.markdown("---")
+    st.sidebar.header("📊 Export Laporan PPT")
+    st.sidebar.caption(f"Periode laporan = rentang tanggal di atas ({start_date} s/d {end_date}). Semua SCO & semua KPI ikut dihitung.")
+ 
+    _prev_auto = default_prev(Period(start_date, end_date))
+    prev_range = None
+    if st.sidebar.checkbox("Atur tanggal pembanding manual", value=False):
+        _pr = st.sidebar.date_input("📅 Rentang Pembanding",
+                                    value=(_prev_auto.start.date(), _prev_auto.end.date()),
+                                    key="prev_range_ppt")
+        if len(_pr) == 2:
+            prev_range = _pr
+    else:
+        st.sidebar.caption(f"Pembanding otomatis: {_prev_auto.start.date()} s/d {_prev_auto.end.date()}")
+ 
+    _ppt_key = (str(start_date), str(end_date), str(prev_range))
+    if st.sidebar.button("🛠️ Siapkan PPT"):
+        try:
+            with st.spinner("Menyusun PPT..."):
+                st.session_state["ppt_bytes"] = build_report_pptx(
+                    df_active, start_date, end_date,
+                    template_path=os.path.join(os.path.dirname(os.path.abspath(__file__)), "template_laporan.pptx"),
+                    prev_range=prev_range,
+                    target_df=load_target_df("dashboard_sco.db"),
+                )
+                st.session_state["ppt_key"] = _ppt_key
+        except Exception as e:
+            st.sidebar.error(f"Gagal bikin PPT: {e}")
+ 
+    if st.session_state.get("ppt_key") == _ppt_key and "ppt_bytes" in st.session_state:
+        st.sidebar.download_button(
+            label="⬇️ Download Laporan PPT",
+            data=st.session_state["ppt_bytes"],
+            file_name=f"Laporan_Kinerja_KP_Grand_Taruma_{start_date}_{end_date}.pptx",
+            mime="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        )
+ 
+    with st.sidebar.expander("🔎 Cek mapping segmen (Cash / e-Payment / COD)"):
+        _m = (df_active['Date_Only'] >= start_date) & (df_active['Date_Only'] <= end_date)
+        st.dataframe(segment_mapping_preview(df_active[_m]), use_container_width=True)
+ 
+ 
+==================== TABEL TARGET (SQLite) ====================
+Bikin tabel `target` di dashboard_sco.db dengan 2 kolom:
+    bulan            TEXT    -> format 'YYYY-MM', contoh '2026-11'
+    target_revenue   REAL    -> rupiah penuh, contoh 90512935
+ 
+Contoh isi lewat Python:
+    import sqlite3
+    c = sqlite3.connect("dashboard_sco.db")
+    c.execute("CREATE TABLE IF NOT EXISTS target (bulan TEXT PRIMARY KEY, target_revenue REAL)")
+    c.executemany("INSERT OR REPLACE INTO target VALUES (?,?)",
+                  [("2026-10", 95012281), ("2026-11", 90512935), ("2026-12", 0)])
+    c.commit(); c.close()
+ 
+Kalau rentang tanggal bukan 1 bulan penuh, target dihitung prorata per hari.
+Kalau tabel belum ada / bulan belum diisi, slide tetap jadi dan angka target tampil "-".
 # ==========================================
 # TAMPILAN DASHBOARD (HERO HEADER BANNER)
 # ==========================================
