@@ -2,6 +2,7 @@ from pptx.util import Inches, Pt
 from pptx.dml.color import RGBColor
 from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from pptx.enum.shapes import MSO_SHAPE
+import io
 
 # WARNA BRAND BARU SESUAI TEMPLATE LO
 NAVY = "#1B2A47"
@@ -9,7 +10,11 @@ RED = "#D82B2B"
 LIGHT_GREY = "#F4F5F7"
 WHITE = "#FFFFFF"
 BLACK = "#000000"
+
+# Variabel ini dibutuhin sama ppt_charts.py biar gak error
 GREY_TEXT = "#666666"
+GREY_MUTED = "#999999"
+LIGHT_BLUE = "#A0B0C0"
 
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
