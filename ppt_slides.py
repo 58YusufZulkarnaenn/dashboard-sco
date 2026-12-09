@@ -58,13 +58,13 @@ def slide_summary(prs, rd, logo_bytes, theme, num_fmt, show_table=True, target_r
     ach = (curr_rev / target_rev * 100) if target_rev else 0
     selisih = curr_rev - target_rev
     
-    cw, ch, gap = Inches(2.9), Inches(1.4), Inches(0.2)
+    cw, card_h, gap = Inches(2.9), Inches(1.4), Inches(0.2)
     xs = [Inches(0.5) + (cw + gap)*i for i in range(4)]
     
-    add_kpi_card(slide, xs[0], Inches(1.8), cw, ch, "Target Revenue", "[ ISI MANUAL ]", f"{format_month_id(rd.curr_month)}")
-    add_kpi_card(slide, xs[1], Inches(1.8), cw, ch, "Realisasi Revenue", format_rupiah(curr_rev, abbr), f"{format_number(rd.shipments_curr)} shipment")
-    add_kpi_card(slide, xs[2], Inches(1.8), cw, ch, "Achievement vs Target", format_pct(ach, signed=False), "Dari target")
-    add_kpi_card(slide, xs[3], Inches(1.8), cw, ch, "Selisih vs Target", format_rupiah(selisih, abbr), "Realisasi - Target")
+    add_kpi_card(slide, xs[0], Inches(1.8), cw, card_h, "Target Revenue", "[ ISI MANUAL ]", f"{format_month_id(rd.curr_month)}")
+    add_kpi_card(slide, xs[1], Inches(1.8), cw, card_h, "Realisasi Revenue", format_rupiah(curr_rev, abbr), f"{format_number(rd.shipments_curr)} shipment")
+    add_kpi_card(slide, xs[2], Inches(1.8), cw, card_h, "Achievement vs Target", format_pct(ach, signed=False), "Dari target")
+    add_kpi_card(slide, xs[3], Inches(1.8), cw, card_h, "Selisih vs Target", format_rupiah(selisih, abbr), "Realisasi - Target")
     
     add_footer(slide, IDX["summary"])
 
@@ -102,12 +102,12 @@ def slide_mom(prs, rd, logo_bytes, theme, chart_type, num_fmt, show_table=True):
     growth = ((curr_rev - prev_rev) / prev_rev * 100) if prev_rev > 0 else 0.0
     abbr = (num_fmt == "abbr")
 
-    cw, ch, gap = Inches(2.9), Inches(1.2), Inches(0.2)
+    cw, card_h, gap = Inches(2.9), Inches(1.2), Inches(0.2)
     xs = [Inches(0.5) + (cw + gap)*i for i in range(4)]
-    add_kpi_card(slide, xs[0], Inches(1.5), cw, ch, f"Revenue {format_month_id(rd.prev_month)}", format_rupiah(prev_rev, abbr))
-    add_kpi_card(slide, xs[1], Inches(1.5), cw, ch, f"Revenue {format_month_id(rd.curr_month)}", format_rupiah(curr_rev, abbr))
-    add_kpi_card(slide, xs[2], Inches(1.5), cw, ch, "Pertumbuhan MoM", format_pct(growth))
-    add_kpi_card(slide, xs[3], Inches(1.5), cw, ch, "Selisih", format_rupiah(delta, abbr))
+    add_kpi_card(slide, xs[0], Inches(1.5), cw, card_h, f"Revenue {format_month_id(rd.prev_month)}", format_rupiah(prev_rev, abbr))
+    add_kpi_card(slide, xs[1], Inches(1.5), cw, card_h, f"Revenue {format_month_id(rd.curr_month)}", format_rupiah(curr_rev, abbr))
+    add_kpi_card(slide, xs[2], Inches(1.5), cw, card_h, "Pertumbuhan MoM", format_pct(growth))
+    add_kpi_card(slide, xs[3], Inches(1.5), cw, card_h, "Selisih", format_rupiah(delta, abbr))
 
     if not rd.segment_top_curr.empty:
         png = ch.mom_chart(rd.segment_top_curr, rd.segment_top_prev, format_month_id(rd.curr_month), format_month_id(rd.prev_month), theme, chart_type=chart_type, figsize=(12, 2.8))
@@ -152,7 +152,6 @@ def slide_segment(prs, rd, logo_bytes, theme, num_fmt, chart_type="donut", show_
         
         _table(slide, Inches(0.5), Inches(1.6), Inches(12.3), Inches(4.5), table_data, col_widths=[2.5, 1.2, 2, 1, 2], font_size=11, header_font_size=11)
         
-        # Catatan Kaki
         add_text(slide, Inches(0.5), Inches(6.2), Inches(12), Inches(0.8), 
                  "• Cash Basis = pembayaran Cash + e-Payment (tanpa COD Ongkir).\n"
                  f"• Cashless didominasi Shopee: {format_rupiah(rd.cashless_by_method[rd.cashless_by_method['Method']=='Shopee']['Revenue'].sum() if not rd.cashless_by_method.empty else 0, abbr)}.\n"
@@ -169,11 +168,11 @@ def slide_productivity(prs, rd, logo_bytes, theme, num_fmt, show_table=True, cha
     n_days = calendar.monthrange(rd.curr_month.year, rd.curr_month.month)[1]
     abbr = (num_fmt == "abbr")
     
-    cw, ch, gap = Inches(3.9), Inches(1.2), Inches(0.2)
+    cw, card_h, gap = Inches(3.9), Inches(1.2), Inches(0.2)
     xs = [Inches(0.5) + (cw + gap)*i for i in range(3)]
-    add_kpi_card(slide, xs[0], Inches(1.5), cw, ch, f"Total Entry {format_month_id(rd.curr_month)}", format_number(rd.shipments_curr), f"{format_month_id(rd.prev_month)}: {format_number(rd.shipments_prev)}")
-    add_kpi_card(slide, xs[1], Inches(1.5), cw, ch, "Rata-rata Entry Per Hari", f"{rd.shipments_curr / n_days:.0f}", f"{format_month_id(rd.prev_month)}: {rd.shipments_prev / n_days:.0f}")
-    add_kpi_card(slide, xs[2], Inches(1.5), cw, ch, "SCO Aktif", f"{rd.sco_curr['SCO'].nunique() if not rd.sco_curr.empty else 0}", "Entry per SCO (rata-rata)")
+    add_kpi_card(slide, xs[0], Inches(1.5), cw, card_h, f"Total Entry {format_month_id(rd.curr_month)}", format_number(rd.shipments_curr), f"{format_month_id(rd.prev_month)}: {format_number(rd.shipments_prev)}")
+    add_kpi_card(slide, xs[1], Inches(1.5), cw, card_h, "Rata-rata Entry Per Hari", f"{rd.shipments_curr / n_days:.0f}", f"{format_month_id(rd.prev_month)}: {rd.shipments_prev / n_days:.0f}")
+    add_kpi_card(slide, xs[2], Inches(1.5), cw, card_h, "SCO Aktif", f"{rd.sco_curr['SCO'].nunique() if not rd.sco_curr.empty else 0}", "Entry per SCO (rata-rata)")
 
     merged = pd.DataFrame()
     if not rd.sco_curr.empty:
