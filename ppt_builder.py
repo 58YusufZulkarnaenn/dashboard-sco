@@ -18,7 +18,21 @@ from export_ppt import (
 )
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE_PATH = os.path.join(BASE_DIR, "template_laporan.pptx")
+TEMPLATE_DIR = os.path.join(BASE_DIR, "templates")
+LEGACY_TEMPLATE = os.path.join(BASE_DIR, "template_laporan.pptx")
+
+
+def _list_templates():
+    """Semua .pptx di folder templates/ (nama file -> path). Fallback ke template_laporan.pptx."""
+    found = {}
+    if os.path.isdir(TEMPLATE_DIR):
+        for fn in sorted(os.listdir(TEMPLATE_DIR)):
+            if fn.lower().endswith(".pptx") and not fn.startswith("~"):
+                label = os.path.splitext(fn)[0].replace("template_", "").replace("_", " ").title()
+                found[label] = os.path.join(TEMPLATE_DIR, fn)
+    if not found and os.path.exists(LEGACY_TEMPLATE):
+        found["Template Asli"] = LEGACY_TEMPLATE
+    return found
 DB_PATH = "dashboard_sco.db"
 
 BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli",
@@ -36,15 +50,16 @@ def _month_range(p):
 
 def render_ppt_report_page(df_global):
     st.title("📊 PPT Report Generator")
-    st.caption("Pilih periode, klik tombol, download. Desain mengikuti template_laporan.pptx. "
+    st.caption("Pilih periode, klik tombol, download. Desain mengikuti template yang dipilih (folder templates/). "
                "Slide New Member & Problem Solving dikosongkan buat diisi manual di PowerPoint.")
 
     if df_global is None or df_global.empty:
         st.error("Data kosong.")
         return
-    if not os.path.exists(TEMPLATE_PATH):
-        st.error("File `template_laporan.pptx` tidak ditemukan di folder yang sama dengan app.py. "
-                 "Upload dulu ke GitHub/folder app.")
+    templates = _list_templates()
+    if not templates:
+        st.error("Tidak ada template. Taruh file .pptx template di folder `templates/` "
+                 "(sejajar dengan app.py), lalu upload ke GitHub.")
         return
 
     df = df_global.copy()
@@ -57,6 +72,10 @@ def render_ppt_report_page(df_global):
     target_df = load_target_df(DB_PATH)
 
     # ---------------- SETUP PERIODE ----------------
+    st.markdown("### 🎨 Template")
+    tpl_name = st.selectbox("Pilih template", list(templates.keys()), key="ppt_template")
+    TEMPLATE_PATH = templates[tpl_name]
+
     st.markdown("### ⚙️ Setup Periode")
     mode = st.radio("Mode periode", ["Per bulan", "Rentang tanggal"], horizontal=True, key="ppt_mode")
 
@@ -135,8 +154,8 @@ def render_ppt_report_page(df_global):
 
     # ---------------- BUILD ----------------
     st.markdown("---")
-    key = (str(start.date()), str(end.date()), str(prev_range), int(t_cur), int(t_prv))
-    if st.button("🎯 Build PPTX (Template Asli)", type="primary", use_container_width=True):
+    key = (str(start.date()), str(end.date()), str(prev_range), int(t_cur), int(t_prv), tpl_name)
+    if st.button(f"🎯 Build PPTX ({tpl_name})", type="primary", use_container_width=True):
         with st.spinner("Menyusun PPT dari template..."):
             try:
                 st.session_state["ppt_bytes"] = build_report_pptx(
@@ -150,7 +169,7 @@ def render_ppt_report_page(df_global):
     if st.session_state.get("ppt_key") == key and "ppt_bytes" in st.session_state:
         st.download_button(
             "📥 Download PPTX", data=st.session_state["ppt_bytes"],
-            file_name=f"Laporan_Kinerja_KP_Grand_Taruma_{start.date()}_{end.date()}.pptx",
+            file_name=f"Laporan_Kinerja_KP_Grand_Taruma_{start.date()}_{end.date()}_{tpl_name.replace(' ', '_')}.pptx",
             mime="application/vnd.openxmlformats-officedocument.presentationml.presentation",
             use_container_width=True)
     elif "ppt_bytes" in st.session_state:
