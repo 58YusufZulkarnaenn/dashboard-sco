@@ -1,362 +1,736 @@
-"""Executive PPT Report Studio — UI dan generator laporan KP Grand Taruma."""
+"""PPT Report Builder — single-page simplified UI (setup → slide expanders → generate)."""
 import io
 import os
-import shutil
-import subprocess
-import tempfile
 import hashlib
-from pathlib import Path
-
+import calendar
+import traceback
 import pandas as pd
+import numpy as np
 from pptx import Presentation
 
-from ppt_brand import (
-    SLIDE_W, SLIDE_H, format_month_id, format_rupiah, load_jne_logo,
-    THEMES, NAVY, RED, GREY_TEXT,
-)
-from ppt_data import prepare_report
 import ppt_charts as ch
-import ppt_slides as ps
-from ppt_slides import (
-    slide_cover, slide_summary, slide_cumulative, slide_mom, slide_segment,
-    slide_productivity, slide_new_member, slide_top_cash, slide_top_cashless,
-    slide_highlight, slide_problem_solving, slide_closing,
-)
-
-SLIDE_META = {
-    "cover": ("Cover", "Pembuka laporan"),
-    "summary": ("Executive Summary", "KPI utama dan ringkasan performa"),
-    "cumulative": ("Revenue Kumulatif", "Tren akumulasi revenue harian"),
-    "mom": ("Growth MoM", "Perbandingan performa bulan berjalan dan pembanding"),
-    "segment": ("Breakdown Segmen", "Komposisi revenue berdasarkan segmen"),
-    "productivity": ("Productivity SCO", "Produktivitas shipment per SCO"),
-    "new_member": ("New Member", "Pencapaian member baru — input manual"),
-    "top_cash": ("Top Customer Cash", "Peringkat customer Cash Basis"),
-    "top_cashless": ("Top Customer Cashless", "Peringkat customer Cashless"),
-    "highlight": ("Highlight", "Temuan penting dari data"),
-    "problem": ("Problem Solving", "Masalah, fakta, aksi, PIC, dan status"),
-    "closing": ("Closing", "Penutup laporan"),
-}
-DEFAULT_ORDER = list(SLIDE_META.keys())
+import ppt_slides as sl
+import ppt_data as dt
+from ppt_brand import *
 
 
-def _safe_float(value):
+# ============================================================
+# HELPERS
+# ============================================================
+
+def _load_logo_bytes():
+    for path in ("logo.png", "assets/logo.png", "logo_jne.png", "logo_gt.png"):
+        if os.path.exists(path):
+            try:
+                with open(path, "rb") as f:
+                    return f.read()
+            except Exception:
+                pass
     try:
-        return float(value)
+        from PIL import Image
+        img = Image.new("RGB", (240, 240), (255, 255, 255))
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        return buf.getvalue()
     except Exception:
-        return 0.0
+        return b""
 
 
-def build_report_pptx(rd, theme, num_fmt, s_conf) -> bytes:
-    """Generate PPTX mengikuti urutan, pilihan slide, chart, dan input manual."""
+def _fmt_month(p):
+    try:
+        return format_month_id(p)
+    except Exception:
+        return str(p)
+
+
+def _df_hash(df):
+    h = hashlib.md5()
+    h.update(str(len(df)).encode())
+    if "Date" in df.columns and len(df) > 0:
+        try:
+            h.update(str(df["Date"].min()).encode())
+            h.update(str(df["Date"].max()).encode())
+        except Exception:
+            pass
+    return h.hexdigest()
+
+
+def _insight_box(text, warning=False):
+    cls = "insight-box insight-warning" if warning else "insight-box"
+    st.markdown(f'<div class="{cls}">{text}</div>', unsafe_allow_html=True)
+
+
+# ============================================================
+# BUILD PPTX
+# ============================================================
+
+def _build_pptx(rd, theme, num_fmt, settings, logo_bytes):
     prs = Presentation()
-    prs.slide_width = SLIDE_W
-    prs.slide_height = SLIDE_H
-    logo_bytes = load_jne_logo()
-    order = [k for k in s_conf.get("order", DEFAULT_ORDER) if k in SLIDE_META and s_conf.get(k, {}).get("include", True)]
-    if not order:
-        raise ValueError("Pilih minimal satu slide untuk dibuat.")
+    try:
+        prs.slide_width = SLIDE_W
+        prs.slide_height = SLIDE_H
+    except Exception:
+        pass
 
-    # Page number selalu mengikuti urutan akhir, bukan nomor statis.
-    ps.IDX = {key: idx for idx, key in enumerate(order, start=1)}
-    for key in order:
-        cfg = s_conf.get(key, {})
-        if key == "cover":
-            slide_cover(prs, rd, logo_bytes)
-        elif key == "summary":
-            slide_summary(prs, rd, logo_bytes, theme, num_fmt, show_table=cfg.get("show_table", True))
-        elif key == "cumulative":
-            slide_cumulative(prs, rd, logo_bytes, theme, cfg.get("chart", "line"), num_fmt, show_table=cfg.get("show_table", True))
-        elif key == "mom":
-            slide_mom(prs, rd, logo_bytes, theme, cfg.get("chart", "bar"), num_fmt, show_table=cfg.get("show_table", True))
-        elif key == "segment":
-            slide_segment(prs, rd, logo_bytes, theme, num_fmt, chart_type=cfg.get("chart", "donut"), show_table=cfg.get("show_table", True))
-        elif key == "productivity":
-            slide_productivity(prs, rd, logo_bytes, theme, num_fmt, show_table=cfg.get("show_table", True), chart_type=cfg.get("chart", "horizontal bar"))
-        elif key == "new_member":
-            slide_new_member(prs, rd, logo_bytes, cfg.get("manual", {}))
-        elif key == "top_cash":
-            slide_top_cash(prs, rd, logo_bytes, theme, num_fmt, top_n=cfg.get("top_n", 20), chart_type=cfg.get("chart", "none"), show_table=cfg.get("show_table", True))
-        elif key == "top_cashless":
-            slide_top_cashless(prs, rd, logo_bytes, theme, num_fmt, top_n=cfg.get("top_n", 20), chart_type=cfg.get("chart", "none"), show_table=cfg.get("show_table", True))
-        elif key == "highlight":
-            slide_highlight(prs, rd, logo_bytes, theme)
-        elif key == "problem":
-            slide_problem_solving(prs, rd, logo_bytes, theme, cfg.get("rows", []))
-        elif key == "closing":
-            slide_closing(prs, rd, logo_bytes)
+    sl.slide_cover(prs, rd, logo_bytes)
+    sl.slide_summary(prs, rd, logo_bytes, theme, num_fmt,
+                     show_table=settings["summary"]["show_table"])
+    sl.slide_cumulative(prs, rd, logo_bytes, theme,
+                        settings["cumulative"]["chart_type"], num_fmt,
+                        show_table=settings["cumulative"]["show_table"])
+    sl.slide_mom(prs, rd, logo_bytes, theme,
+                 settings["mom"]["chart_type"], num_fmt,
+                 show_table=settings["mom"]["show_table"])
+    sl.slide_segment(prs, rd, logo_bytes, theme, num_fmt,
+                     chart_type=settings["segment"]["chart_type"],
+                     show_table=settings["segment"]["show_table"])
+    sl.slide_productivity(prs, rd, logo_bytes, theme, num_fmt,
+                          show_table=settings["productivity"]["show_table"],
+                          chart_type=settings["productivity"]["chart_type"])
+    sl.slide_new_member(prs, rd, logo_bytes,
+                        manual_data=settings["new_member"]["manual_data"])
+    sl.slide_top_cash(prs, rd, logo_bytes, theme, num_fmt,
+                      top_n=settings["top_cash"]["top_n"],
+                      chart_type=settings["top_cash"]["chart_type"],
+                      show_table=settings["top_cash"]["show_table"])
+    sl.slide_top_cashless(prs, rd, logo_bytes, theme, num_fmt,
+                          top_n=settings["top_cashless"]["top_n"],
+                          chart_type=settings["top_cashless"]["chart_type"],
+                          show_table=settings["top_cashless"]["show_table"])
+    sl.slide_highlight(prs, rd, logo_bytes, theme)
+    sl.slide_problem_solving(prs, rd, logo_bytes, theme,
+                             problem_rows=settings["problem"]["problem_rows"])
+    sl.slide_closing(prs, rd, logo_bytes)
 
     buf = io.BytesIO()
     prs.save(buf)
+    buf.seek(0)
     return buf.getvalue()
 
 
-def _render_pptx_pages(pptx_bytes: bytes, max_pages=30):
-    """Render PPTX via LibreOffice -> PDF -> PNG. Returns (images, reason)."""
-    office = shutil.which("libreoffice") or shutil.which("soffice")
-    if not office:
-        return [], "LibreOffice belum tersedia. Tambahkan paket sistem `libreoffice` agar preview dapat dirender dari PPTX asli."
-    try:
-        import fitz  # PyMuPDF
-    except Exception:
-        return [], "Renderer PDF (PyMuPDF) belum terpasang. Tambahkan `pymupdf` ke requirements.txt."
-    with tempfile.TemporaryDirectory(prefix="ppt_report_") as tmp:
-        src = Path(tmp) / "preview.pptx"
-        src.write_bytes(pptx_bytes)
-        cmd = [office, "--headless", "--convert-to", "pdf", "--outdir", tmp, str(src)]
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
-        pdf_path = Path(tmp) / "preview.pdf"
-        if proc.returncode != 0 or not pdf_path.exists():
-            detail = (proc.stderr or proc.stdout or "Konversi PDF gagal.").strip()[:400]
-            return [], f"LibreOffice gagal merender preview: {detail}"
-        doc = fitz.open(pdf_path)
-        images = []
-        for page in list(doc)[:max_pages]:
-            pix = page.get_pixmap(matrix=fitz.Matrix(1.45, 1.45), alpha=False)
-            images.append(pix.tobytes("png"))
-        doc.close()
-        return images, None
+# ============================================================
+# PREVIEW — SUMMARY
+# ============================================================
+
+def _preview_summary(rd, theme, num_fmt, show_table):
+    abbr = (num_fmt == "abbr")
+    avg = rd.revenue_curr / rd.shipments_curr if rd.shipments_curr else 0
+    delta = rd.revenue_curr - rd.revenue_prev
+    growth = (delta / rd.revenue_prev * 100) if rd.revenue_prev else 0
+    growth_label = format_pct(growth) if rd.revenue_prev else ("Baru" if rd.revenue_curr > 0 else "—")
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Total Revenue", format_rupiah(rd.revenue_curr, abbreviated=abbr), delta=growth_label)
+    c2.metric("Total Shipment", format_number(rd.shipments_curr),
+              delta=f"Prev: {format_number(rd.shipments_prev)}")
+    c3.metric("Avg Rev / Shipment", format_rupiah(avg, abbreviated=abbr),
+              delta="Nilai rata-rata per shipment")
+    c4.metric("Customer Aktif", format_number(rd.active_cust_curr),
+              delta=f"Prev: {format_number(rd.active_cust_prev)}")
+
+    growth_note = format_pct(growth, signed=False) if rd.revenue_prev else "basis pembanding 0; growth tidak dapat dihitung"
+    parts = [f"Revenue {'naik' if delta >= 0 else 'turun'} "
+             f"{format_rupiah(abs(delta), abbreviated=abbr)} ({growth_note})."]
+    if rd.top_growth_segment:
+        parts.append(f"Segmen tumbuh tertinggi: {rd.top_growth_segment['segment']}.")
+    if rd.highest_day:
+        parts.append(f"Hari revenue tertinggi: {rd.highest_day['date'].strftime('%d %B')} "
+                     f"({format_rupiah(rd.highest_day['revenue'], abbreviated=abbr)}).")
+    _insight_box("💡 " + " ".join(parts))
+
+    if show_table:
+        prev_label, curr_label = _fmt_month(rd.prev_month), _fmt_month(rd.curr_month)
+        tbl = pd.DataFrame([
+            ["Revenue", format_rupiah(rd.revenue_prev, abbreviated=abbr),
+             format_rupiah(rd.revenue_curr, abbreviated=abbr), growth_label],
+            ["Shipment", format_number(rd.shipments_prev),
+             format_number(rd.shipments_curr),
+             f"{rd.shipments_curr - rd.shipments_prev:+,}".replace(",", ".")],
+            ["Customer Aktif", format_number(rd.active_cust_prev),
+             format_number(rd.active_cust_curr),
+             f"{rd.active_cust_curr - rd.active_cust_prev:+,}".replace(",", ".")],
+            ["Berat (kg)", format_number(int(rd.weight_prev)),
+             format_number(int(rd.weight_curr)),
+             f"{rd.weight_curr - rd.weight_prev:+,.0f}".replace(",", ".")],
+        ], columns=["Metrik", prev_label, curr_label, "Perubahan"])
+        st.dataframe(tbl, use_container_width=True, hide_index=True)
 
 
-def render_ppt_report_page(df_global: pd.DataFrame):
-    import streamlit as st
-    global st
+# ============================================================
+# PREVIEW — CUMULATIVE
+# ============================================================
 
-    st.markdown("""
-    <style>
-    .ppt-hero{padding:22px 24px;border-radius:16px;background:linear-gradient(115deg,#102b52,#1b3b6f);color:white;margin-bottom:18px}
-    .ppt-hero h1{font-size:27px;margin:0 0 5px 0;color:white}.ppt-hero p{margin:0;color:#d8e2f0;font-size:13px}
-    .ppt-kicker{font-size:11px;letter-spacing:1.4px;font-weight:700;color:#e31e24}
-    div[data-testid="stMetric"]{background:#f7f9fc;border:1px solid #e6ebf2;padding:12px 14px;border-radius:12px}
-    </style>
-    <div class="ppt-hero"><div class="ppt-kicker">REPORT STUDIO</div><h1>Executive Business Report</h1><p>Rancang, atur, tinjau, dan hasilkan presentasi kinerja KP Grand Taruma.</p></div>
-    """, unsafe_allow_html=True)
+def _preview_cumulative(rd, theme, num_fmt, chart_type, show_table):
+    if rd.daily_curr.empty or rd.daily_curr["CumulativeRevenue"].sum() == 0:
+        st.info("Tidak ada data harian untuk bulan ini.")
+        return
+    png = ch.cumulative_chart(rd.daily_curr, chart_type, theme,
+                              figsize=(10, 3.5 if show_table else 5))
+    st.image(png)
+    if show_table:
+        df = rd.daily_curr.copy()
+        df["week"] = pd.cut(df["Date_Only"].apply(lambda d: d.day),
+                            bins=[0, 7, 14, 21, 31],
+                            labels=["Minggu 1", "Minggu 2", "Minggu 3", "Minggu 4"])
+        weekly = df.groupby("week", observed=True).agg(
+            Revenue=("Revenue", "sum"), Cum=("CumulativeRevenue", "last")).reset_index()
+        abbr = (num_fmt == "abbr")
+        rows = [["Periode", "Revenue Minggu Ini", "Kumulatif"]]
+        for _, r in weekly.iterrows():
+            rows.append([str(r["week"]),
+                         format_rupiah(float(r["Revenue"]), abbreviated=abbr),
+                         format_rupiah(float(r["Cum"]), abbreviated=abbr)])
+        rows.append(["Total", format_rupiah(rd.revenue_curr, abbreviated=abbr),
+                     format_rupiah(rd.revenue_curr, abbreviated=abbr)])
+        st.dataframe(pd.DataFrame(rows[1:], columns=rows[0]),
+                     use_container_width=True, hide_index=True)
+
+
+# ============================================================
+# PREVIEW — MOM
+# ============================================================
+
+def _preview_mom(rd, theme, num_fmt, chart_type, show_table):
+    abbr = (num_fmt == "abbr")
+    prev_rev, curr_rev = rd.revenue_prev, rd.revenue_curr
+    delta = curr_rev - prev_rev
+    growth = ((curr_rev - prev_rev) / prev_rev * 100) if prev_rev > 0 else 0.0
+    growth_label = format_pct(growth) if prev_rev > 0 else ("Baru" if curr_rev > 0 else "—")
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric(f"Revenue {_fmt_month(rd.prev_month)}", format_rupiah(prev_rev, abbreviated=abbr))
+    c2.metric(f"Revenue {_fmt_month(rd.curr_month)}", format_rupiah(curr_rev, abbreviated=abbr))
+    c3.metric("Growth MoM", growth_label, delta=format_rupiah(delta, abbreviated=abbr))
+    c4.metric("Selisih", format_rupiah(delta, abbreviated=abbr))
+
+    if rd.segment_top_curr.empty:
+        st.info("Tidak ada data segmen.")
+        return
+    png = ch.mom_chart(rd.segment_top_curr, rd.segment_top_prev,
+                       _fmt_month(rd.curr_month), _fmt_month(rd.prev_month),
+                       theme, chart_type=chart_type,
+                       figsize=(10, 3.2 if show_table else 4.5))
+    st.image(png)
+
+    if show_table:
+        rows = [["Segmen", "Prev", "Curr", "Growth"]]
+        for seg in ("Cash Basis", "Cashless", "COD Ongkir"):
+            vc = float(rd.segment_top_curr[rd.segment_top_curr["Segment"] == seg]["Revenue"].sum())
+            vp = float(rd.segment_top_prev[rd.segment_top_prev["Segment"] == seg]["Revenue"].sum())
+            g = f"{(vc - vp) / vp * 100:+.1f}%".replace(".", ",") if vp > 0 else ("Baru" if vc > 0 else "—")
+            rows.append([seg, format_rupiah(vp, abbreviated=abbr),
+                         format_rupiah(vc, abbreviated=abbr), g])
+        rows.append(["Total", format_rupiah(prev_rev, abbreviated=abbr),
+                     format_rupiah(curr_rev, abbreviated=abbr), growth_label])
+        st.dataframe(pd.DataFrame(rows[1:], columns=rows[0]),
+                     use_container_width=True, hide_index=True)
+
+
+# ============================================================
+# PREVIEW — SEGMENT
+# ============================================================
+
+def _preview_segment(rd, theme, num_fmt, chart_type, show_table):
+    if rd.segment_top_curr.empty:
+        st.info("Tidak ada data segmen.")
+        return
+    png = ch.segment_chart(rd.segment_top_curr, theme, chart_type=chart_type,
+                           figsize=(6, 5.5) if show_table else (10, 5))
+    st.image(png)
+
+    if show_table:
+        abbr = (num_fmt == "abbr")
+        total_rev = rd.revenue_curr
+        st_dict = rd.segment_top_curr.set_index("Segment")
+        dt_dict = rd.segment_detail_curr.set_index("Segment") if not rd.segment_detail_curr.empty else pd.DataFrame()
+
+        def _row(name, rev, shp, indent=False):
+            share = (rev / total_rev * 100) if total_rev else 0
+            return [f"{'   – ' if indent else ''}{name}",
+                    format_number(shp),
+                    format_rupiah(rev, abbreviated=abbr),
+                    f"{share:.1f}%".replace(".", ","),
+                    format_rupiah(rev / shp if shp else 0, abbreviated=abbr)]
+
+        def _seg_row(name):
+            if name in st_dict.index:
+                return _row(name, float(st_dict.loc[name, "Revenue"]), int(st_dict.loc[name, "Shipments"]))
+            return _row(name, 0, 0)
+
+        rows = [["Segmen", "Shpmt", "Revenue", "Share", "Rp/shpmt"]]
+        rows.append(_seg_row("Cash Basis"))
+        for sub in ("Cash", "e-Payment"):
+            if sub in dt_dict.index:
+                rows.append(_row(sub, float(dt_dict.loc[sub, "Revenue"]),
+                                 int(dt_dict.loc[sub, "Shipments"]), indent=True))
+        rows.append(_seg_row("Cashless"))
+        if not rd.cashless_by_method.empty:
+            for _, r in rd.cashless_by_method.head(3).iterrows():
+                shp = int(r["Shipments"])
+                rev = float(r["Revenue"])
+                rows.append([f"   – {r['Method']}",
+                             format_number(shp),
+                             format_rupiah(rev, abbreviated=abbr),
+                             f"{(rev / total_rev * 100):.1f}%" if total_rev else "0,0%",
+                             format_rupiah(rev / shp if shp else 0, abbreviated=abbr)])
+        rows.append(_seg_row("COD Ongkir"))
+        rows.append(["Total", format_number(rd.shipments_curr),
+                     format_rupiah(rd.revenue_curr, abbreviated=abbr), "100,0%",
+                     format_rupiah(rd.revenue_curr / rd.shipments_curr if rd.shipments_curr else 0,
+                                   abbreviated=abbr)])
+        st.dataframe(pd.DataFrame(rows[1:], columns=rows[0]),
+                     use_container_width=True, hide_index=True)
+
+
+# ============================================================
+# PREVIEW — PRODUCTIVITY
+# ============================================================
+
+def _preview_productivity(rd, theme, num_fmt, chart_type, show_table):
+    abbr = (num_fmt == "abbr")
+    n_days = calendar.monthrange(rd.curr_month.year, rd.curr_month.month)[1]
+    sco_aktif = rd.sco_curr["SCO"].nunique() if not rd.sco_curr.empty else 0
+
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Total Entry", format_number(rd.shipments_curr),
+              delta=f"Prev: {format_number(rd.shipments_prev)}")
+    c2.metric("Rata-rata Entry/Hari",
+              f"{rd.shipments_curr / n_days:.1f}" if n_days else "0",
+              delta=f"Basis {n_days} hari")
+    c3.metric("SCO Aktif", str(sco_aktif), delta="SCO dengan transaksi")
+
+    if rd.sco_curr.empty:
+        st.info("Data SCO belum tersedia.")
+        return
+
+    merged = rd.sco_curr.merge(
+        rd.sco_prev[["SCO", "Shipments"]].rename(columns={"Shipments": "PrevEntry"}),
+        on="SCO", how="left").fillna({"PrevEntry": 0})
+    merged["PrevEntry"] = merged["PrevEntry"].astype(int)
+    merged["Delta"] = merged["Shipments"] - merged["PrevEntry"]
+    merged["EntryPerDay"] = (merged["Shipments"] / n_days).round(1) if n_days else 0
+    merged = merged.sort_values("Shipments", ascending=False)
+
+    if chart_type != "none":
+        png = ch.sco_chart(merged, theme, chart_type=chart_type,
+                           figsize=(11, 2.6 if show_table else 4.5))
+        st.image(png)
+
+    if show_table:
+        rows = [["SCO", "Entry Prev", "Entry Curr", "Δ", "Revenue", "Entry/Hari"]]
+        for _, r in merged.head(10).iterrows():
+            rows.append([str(r["SCO"]),
+                         format_number(int(r["PrevEntry"])),
+                         format_number(int(r["Shipments"])),
+                         f"{int(r['Delta']):+d}",
+                         format_rupiah(r["Revenue"], abbreviated=abbr),
+                         f"{r['EntryPerDay']:.1f}"])
+        rows.append(["Total", format_number(rd.shipments_prev),
+                     format_number(rd.shipments_curr),
+                     f"{rd.shipments_curr - rd.shipments_prev:+d}",
+                     format_rupiah(rd.revenue_curr, abbreviated=abbr),
+                     f"{rd.shipments_curr / n_days:.1f}" if n_days else "0"])
+        st.dataframe(pd.DataFrame(rows[1:], columns=rows[0]),
+                     use_container_width=True, hide_index=True)
+
+
+# ============================================================
+# PREVIEW — NEW MEMBER
+# ============================================================
+
+def _preview_new_member(manual_data):
+    curr = int(manual_data.get("current", 0) or 0)
+    prev = int(manual_data.get("previous", 0) or 0)
+    delta = curr - prev
+    growth = (delta / prev * 100) if prev else 0
+    growth_label = format_pct(growth) if prev else ("Baru" if curr > 0 else "—")
+
+    c1, c2, c3 = st.columns(3)
+    c1.metric("New Member Bulan Ini", format_number(curr))
+    c2.metric("Bulan Sebelumnya", format_number(prev))
+    c3.metric("Growth", growth_label, delta=f"Selisih {delta:+,}".replace(",", "."))
+
+    note = str(manual_data.get("note", "")).strip()
+    if note:
+        _insight_box(note)
+
+    sco_rows = manual_data.get("sco", []) or []
+    if sco_rows:
+        df = pd.DataFrame(sco_rows).rename(columns={"sco": "SCO", "count": "New Member"})
+        st.dataframe(df, use_container_width=True, hide_index=True)
+    else:
+        st.caption("(Belum ada breakdown per SCO — bisa diisi di form bawah ini.)")
+
+
+# ============================================================
+# PREVIEW — TOP CUSTOMER
+# ============================================================
+
+def _preview_top_customer(rd, theme, num_fmt, segment_label, top_n, chart_type, show_table, top_df):
+    if top_df is None or top_df.empty:
+        st.info(f"Tidak ada data customer {segment_label}.")
+        return
+    abbr = (num_fmt == "abbr")
+    top = top_df.head(top_n).copy()
+
+    if chart_type != "none":
+        col_chart, col_tbl = st.columns([1, 2])
+        with col_chart:
+            png = ch.customer_chart(top, theme, chart_type=chart_type, figsize=(5.0, 4.6))
+            st.image(png)
+        target = col_tbl
+    else:
+        target = st
+
+    if show_table:
+        with target:
+            rows = [["No", "Customer", "Rev Prev", "Rev Curr", "Growth", "Shpmt", "Share"]]
+            for _, r in top.iterrows():
+                rows.append([str(int(r["No"])),
+                             str(r["Customer"])[:26],
+                             format_rupiah(float(r["RevPrev"]), abbreviated=abbr),
+                             format_rupiah(float(r["RevCurr"]), abbreviated=abbr),
+                             str(r["Growth"]),
+                             format_number(int(r["Shipments"])),
+                             f"{r['Share']:.1f}%".replace(".", ",")])
+            st.dataframe(pd.DataFrame(rows[1:], columns=rows[0]),
+                         use_container_width=True, hide_index=True,
+                         height=min(560, 36 * (top_n + 1)))
+
+
+# ============================================================
+# PREVIEW — HIGHLIGHT
+# ============================================================
+
+def _preview_highlight(rd):
+    cells = [("Total Revenue", format_rupiah(rd.revenue_curr, abbreviated=False),
+              f"{format_number(rd.shipments_curr)} shipment tercatat.")]
+    delta = rd.revenue_curr - rd.revenue_prev
+    growth = (delta / rd.revenue_prev * 100) if rd.revenue_prev > 0 else 0
+    cells.append((f"Revenue vs {_fmt_month(rd.prev_month)}", format_pct(growth),
+                  f"{format_rupiah(rd.revenue_prev, abbreviated=False)} → "
+                  f"{format_rupiah(rd.revenue_curr, abbreviated=False)}"))
+    if rd.top_growth_segment:
+        cells.append(("Segmen Tumbuh",
+                      f"{rd.top_growth_segment['segment']}  {format_pct(rd.top_growth_segment['growth'])}",
+                      "Kenaikan tertinggi" if rd.top_growth_segment["growth"] > 0 else "Tidak ada kenaikan"))
+    if rd.worst_segment:
+        cells.append(("Segmen Turun",
+                      f"{rd.worst_segment['segment']}  {format_pct(rd.worst_segment['growth'])}",
+                      "Perlu perhatian khusus"))
+    if not rd.top_cash.empty:
+        seg_rev = float(rd.df_curr[rd.df_curr["_TopSegment"] == "Cash Basis"]["Revenue"].sum())
+        top20_share = (float(rd.top_cash["RevCurr"].sum()) / seg_rev * 100) if seg_rev else 0
+        cells.append(("Top 20 Cust Cash", f"{top20_share:.1f}%".replace(".", ","),
+                      f"Basis {format_number(rd.df_curr[rd.df_curr['_TopSegment'] == 'Cash Basis']['Customer'].nunique())} aktif"))
+    if rd.highest_day:
+        cells.append(("Hari Rev Tertinggi",
+                      rd.highest_day["date"].strftime("%d %b"),
+                      format_rupiah(rd.highest_day["revenue"], abbreviated=False)))
+
+    for i in range(0, len(cells[:6]), 3):
+        cols = st.columns(3)
+        for j, col in enumerate(cols):
+            if i + j < len(cells[:6]):
+                label, val, sub = cells[i + j]
+                with col:
+                    st.metric(label.upper(), val)
+                    st.caption(sub)
+
+
+# ============================================================
+# PREVIEW — PROBLEM SOLVING
+# ============================================================
+
+def _preview_problem(problem_rows):
+    if not problem_rows:
+        st.caption("(Belum ada problem/action plan — bisa diisi di form bawah ini.)")
+    else:
+        rows = [["No", "Problem", "Data/Fakta", "Akar Masalah", "Action Plan", "PIC/Status/Due"]]
+        for i, r in enumerate(problem_rows, 1):
+            rows.append([str(i),
+                         str(r.get("problem", "")),
+                         str(r.get("facts", "")),
+                         str(r.get("cause", "")),
+                         str(r.get("action", "")),
+                         f"{r.get('pic', '')} / {r.get('status', '')} / {r.get('due', '')}"])
+        st.dataframe(pd.DataFrame(rows[1:], columns=rows[0]),
+                     use_container_width=True, hide_index=True)
+
+
+# ============================================================
+# MAIN RENDER
+# ============================================================
+
+def render_ppt_report_page(df_global):
+    st.title("📊 PPT Report Generator")
+    st.caption("Setup → atur tiap slide → generate PPTX.")
 
     if df_global is None or df_global.empty:
-        st.error("Data sumber kosong. Pastikan data dashboard sudah berhasil dimuat.")
+        st.error("Data kosong. Tidak bisa membuat report.")
         return
+
     df = df_global.copy()
-    if "Date" not in df.columns or "Revenue" not in df.columns:
-        st.error("Kolom wajib `Date` dan `Revenue` tidak ditemukan pada data sumber.")
-        return
     df["Date"] = pd.to_datetime(df["Date"], errors="coerce")
-    df["Revenue"] = pd.to_numeric(df["Revenue"], errors="coerce").fillna(0)
     df = df.dropna(subset=["Date"])
     if df.empty:
-        st.error("Tidak ada tanggal valid pada data sumber.")
-        return
-    df["Bulan"] = df["Date"].dt.to_period("M")
-    months_avail = sorted(df["Bulan"].unique(), reverse=True)
-    if len(months_avail) < 1:
-        st.warning("Tidak ada periode laporan yang dapat dipilih.")
+        st.error("Tidak ada data dengan tanggal valid.")
         return
 
-    # Global controls
-    st.subheader("01 · Report setup")
-    c1, c2, c3, c4 = st.columns([1.25, 1.25, 1, 1])
-    with c1:
-        curr_month = st.selectbox("Bulan laporan", options=months_avail, format_func=format_month_id, key="ppt_curr_month")
-    default_prev = curr_month - 1
-    prev_idx = months_avail.index(default_prev) if default_prev in months_avail else min(1, len(months_avail)-1)
-    with c2:
-        prev_month = st.selectbox("Bulan pembanding", options=months_avail, format_func=format_month_id, index=prev_idx, key="ppt_prev_month")
-    with c3:
-        theme_key = st.selectbox("Tema visual", list(THEMES.keys()), format_func=lambda x: x.upper(), key="ppt_theme")
-    with c4:
-        num_fmt = st.selectbox("Format angka", ["abbr", "full"], format_func=lambda x: "Ringkas" if x == "abbr" else "Angka penuh", key="ppt_num_fmt")
-    if curr_month == prev_month:
-        st.warning("Bulan laporan dan pembanding sama. Growth MoM akan bernilai 0%; pilih periode berbeda untuk analisis yang tepat.")
+    all_months = sorted(pd.PeriodIndex(df["Date"].dt.to_period("M")).unique())
+    if not all_months:
+        st.error("Tidak ada bulan dengan data.")
+        return
 
-    rd = prepare_report(df_global, curr_month, prev_month)
-    theme = THEMES[theme_key]
-    k1,k2,k3,k4 = st.columns(4)
-    k1.metric("Revenue", format_rupiah(rd.revenue_curr, abbreviated=(num_fmt=="abbr")), delta=(format_rupiah(rd.revenue_curr-rd.revenue_prev, abbreviated=(num_fmt=="abbr"))))
-    k2.metric("Shipment", f"{rd.shipments_curr:,}".replace(",", "."), delta=f"{rd.shipments_curr-rd.shipments_prev:+,}".replace(",", "."))
-    k3.metric("Customer aktif", f"{rd.active_cust_curr:,}".replace(",", "."), delta=f"{rd.active_cust_curr-rd.active_cust_prev:+,}".replace(",", "."))
-    k4.metric("SCO aktif", str(rd.sco_curr["SCO"].nunique() if not rd.sco_curr.empty else 0))
-
-    # Session state defaults, preserving all original slide features.
-    defaults = {
-        "cover":{"include":True}, "summary":{"include":True,"show_table":True},
-        "cumulative":{"include":True,"chart":"line","show_table":True},
-        "mom":{"include":True,"chart":"bar","show_table":True},
-        "segment":{"include":True,"chart":"donut","show_table":True},
-        "productivity":{"include":True,"chart":"horizontal bar","show_table":True},
-        "new_member":{"include":True}, "top_cash":{"include":True,"top_n":20,"chart":"none","show_table":True},
-        "top_cashless":{"include":True,"top_n":20,"chart":"none","show_table":True},
-        "highlight":{"include":True}, "problem":{"include":True}, "closing":{"include":True},
-    }
-    for key, cfg in defaults.items():
-        st.session_state.setdefault(f"ppt_{key}_cfg", cfg.copy())
-    st.session_state.setdefault("ppt_slide_order", DEFAULT_ORDER.copy())
-    st.session_state.setdefault("ppt_newmember_manual", {"current":0,"previous":0,"note":"","sco":[]})
-    st.session_state.setdefault("ppt_problem_rows", [])
-
-    tabs = st.tabs(["🧩 Slide Manager", "📊 Chart & Layout", "✍️ Manual Input", "👁️ Preview & Export"])
-    # Slide Manager
-    with tabs[0]:
-        st.markdown("#### Pilih slide yang masuk ke presentasi")
-        st.caption("Semua slide bawaan tetap tersedia. Matikan hanya slide yang memang tidak dibutuhkan.")
-        cols = st.columns(3)
-        for i, key in enumerate(DEFAULT_ORDER):
-            cfg = st.session_state[f"ppt_{key}_cfg"]
-            with cols[i % 3]:
-                label, desc = SLIDE_META[key]
-                cfg["include"] = st.checkbox(f"{label}", value=cfg.get("include", True), key=f"ppt_inc_{key}")
-                st.caption(desc)
-        enabled = [k for k in DEFAULT_ORDER if st.session_state[f"ppt_{k}_cfg"].get("include", True)]
-        current_order = [k for k in st.session_state["ppt_slide_order"] if k in enabled]
-        for k in enabled:
-            if k not in current_order: current_order.append(k)
-        if enabled:
-            st.markdown("#### Atur urutan slide")
-            st.caption("Urutan item yang tampil di sini akan menjadi urutan slide pada file PowerPoint. Untuk memindahkan, hapus item lalu pilih kembali pada posisi yang diinginkan.")
-            # Sinkronkan daftar bila slide baru diaktifkan/dinonaktifkan, tanpa merusak urutan manual.
-            previous_selection = st.session_state.get("ppt_order_editor", current_order)
-            if set(previous_selection) != set(enabled):
-                st.session_state["ppt_order_editor"] = current_order
-            ordered = st.multiselect("Susun urutan (hapus lalu pilih kembali untuk memindahkan)", options=enabled, default=current_order,
-                                     format_func=lambda k: SLIDE_META[k][0], key="ppt_order_editor")
-            st.session_state["ppt_slide_order"] = ordered
-        st.info(f"Total slide aktif: {len(enabled)}")
-
-    # Chart and layout controls
-    with tabs[1]:
-        st.markdown("#### Atur chart untuk masing-masing slide")
-        left, right = st.columns(2, gap="large")
-        with left:
-            with st.expander("Revenue Kumulatif", expanded=True):
-                cfg=st.session_state["ppt_cumulative_cfg"]
-                cfg["chart"] = st.selectbox("Jenis chart", ["line","line marker","area","bar"], format_func=lambda x:{"line":"Line","line marker":"Line + Marker","area":"Area","bar":"Column / Bar"}[x], index=["line","line marker","area","bar"].index(cfg.get("chart","line")), key="ppt_chart_cum")
-                cfg["show_table"] = st.checkbox("Tampilkan tabel rekap mingguan", cfg.get("show_table",True), key="ppt_tbl_cum")
-            with st.expander("Growth MoM", expanded=True):
-                cfg=st.session_state["ppt_mom_cfg"]
-                cfg["chart"] = st.selectbox("Jenis chart", ["bar","line","stacked bar"], format_func=lambda x:{"bar":"Grouped Column","line":"Line Comparison","stacked bar":"Stacked Column"}[x], index=["bar","line","stacked bar"].index(cfg.get("chart","bar")), key="ppt_chart_mom")
-                cfg["show_table"] = st.checkbox("Tampilkan tabel perbandingan segmen", cfg.get("show_table",True), key="ppt_tbl_mom")
-            with st.expander("Breakdown Segmen", expanded=True):
-                cfg=st.session_state["ppt_segment_cfg"]
-                cfg["chart"] = st.selectbox("Jenis chart", ["donut","pie","bar","horizontal bar"], format_func=lambda x:{"donut":"Donut","pie":"Pie","bar":"Column","horizontal bar":"Horizontal Bar"}[x], index=["donut","pie","bar","horizontal bar"].index(cfg.get("chart","donut")), key="ppt_chart_segment")
-                cfg["show_table"] = st.checkbox("Tampilkan tabel detail segmen", cfg.get("show_table",True), key="ppt_tbl_segment")
-        with right:
-            with st.expander("Productivity SCO", expanded=True):
-                cfg=st.session_state["ppt_productivity_cfg"]
-                cfg["chart"] = st.selectbox("Jenis chart", ["horizontal bar","bar","none"], format_func=lambda x:{"horizontal bar":"Horizontal Bar","bar":"Column","none":"Tanpa Chart"}[x], index=["horizontal bar","bar","none"].index(cfg.get("chart","horizontal bar")), key="ppt_chart_sco")
-                cfg["show_table"] = st.checkbox("Tampilkan tabel SCO", cfg.get("show_table",True), key="ppt_tbl_sco")
-            for key, title in [("top_cash","Top Customer Cash"),("top_cashless","Top Customer Cashless")]:
-                with st.expander(title, expanded=(key=="top_cash")):
-                    cfg=st.session_state[f"ppt_{key}_cfg"]
-                    cfg["top_n"] = st.selectbox("Jumlah customer", [10,20,30], index=[10,20,30].index(cfg.get("top_n",20)), key=f"ppt_n_{key}")
-                    cfg["chart"] = st.selectbox("Jenis chart", ["none","horizontal bar","bar"], format_func=lambda x:{"none":"Tanpa Chart","horizontal bar":"Horizontal Bar","bar":"Column"}[x], index=["none","horizontal bar","bar"].index(cfg.get("chart","none")), key=f"ppt_chart_{key}")
-                    cfg["show_table"] = st.checkbox("Tampilkan tabel customer", cfg.get("show_table",True), key=f"ppt_tbl_{key}")
-            with st.expander("Executive Summary"):
-                cfg=st.session_state["ppt_summary_cfg"]
-                cfg["show_table"] = st.checkbox("Tampilkan tabel perbandingan", cfg.get("show_table",True), key="ppt_tbl_summary")
-
-    # Manual data entry
-    with tabs[2]:
-        st.markdown("#### New Member")
-        nm=st.session_state["ppt_newmember_manual"]
-        a,b=st.columns(2)
-        with a: nm["current"] = st.number_input(f"Total New Member — {format_month_id(curr_month)}", min_value=0, step=1, value=int(nm.get("current",0)), key="ppt_nm_curr")
-        with b: nm["previous"] = st.number_input(f"Total New Member — {format_month_id(prev_month)}", min_value=0, step=1, value=int(nm.get("previous",0)), key="ppt_nm_prev")
-        nm["note"] = st.text_area("Catatan / insight manual New Member", value=nm.get("note",""), key="ppt_nm_note", height=70)
-        st.caption("Breakdown per SCO bersifat opsional.")
-        n_sco = st.number_input("Jumlah baris breakdown SCO", min_value=0, max_value=20, value=len(nm.get("sco",[])), step=1, key="ppt_nm_sco_count")
-        sco_rows=[]
-        for i in range(int(n_sco)):
-            old = nm.get("sco",[])[i] if i < len(nm.get("sco",[])) else {}
-            x,y=st.columns([2,1])
-            with x: sco_name=st.text_input(f"Nama SCO #{i+1}", value=old.get("sco",""), key=f"ppt_nm_sco_name_{i}")
-            with y: sco_count=st.number_input(f"New Member #{i+1}", min_value=0, value=int(old.get("count",0)), step=1, key=f"ppt_nm_sco_count_{i}")
-            sco_rows.append({"sco":sco_name,"count":sco_count})
-        nm["sco"]=sco_rows
-        st.divider()
-        st.markdown("#### Problem Solving / Action Plan")
-        st.caption("Isi masalah berdasarkan fakta. Kolom PIC, due date, dan status membantu laporan menjadi rencana aksi yang bisa ditindaklanjuti.")
-        count=st.number_input("Jumlah problem", min_value=0, max_value=10, value=len(st.session_state["ppt_problem_rows"]), step=1, key="ppt_problem_count")
-        rows=[]
-        for i in range(int(count)):
-            old=st.session_state["ppt_problem_rows"][i] if i < len(st.session_state["ppt_problem_rows"]) else {}
-            with st.expander(f"Problem #{i+1}", expanded=(i==0)):
-                p1,p2=st.columns(2)
-                with p1: problem=st.text_input("Problem", value=old.get("problem",""), key=f"ppt_prob_p_{i}")
-                with p2: facts=st.text_area("Data / Fakta Pendukung", value=old.get("facts",""), key=f"ppt_prob_f_{i}", height=68)
-                p3,p4=st.columns(2)
-                with p3: cause=st.text_area("Akar Masalah", value=old.get("cause",""), key=f"ppt_prob_c_{i}", height=68)
-                with p4: action=st.text_area("Action Plan", value=old.get("action",""), key=f"ppt_prob_a_{i}", height=68)
-                p5,p6,p7=st.columns(3)
-                with p5: pic=st.text_input("PIC", value=old.get("pic",""), key=f"ppt_prob_pic_{i}")
-                with p6: due=st.text_input("Due Date", value=old.get("due",""), placeholder="dd/mm/yyyy", key=f"ppt_prob_due_{i}")
-                with p7: status=st.selectbox("Status", ["Belum Dimulai","On Progress","Selesai","Tertunda"], index=["Belum Dimulai","On Progress","Selesai","Tertunda"].index(old.get("status","Belum Dimulai")) if old.get("status","Belum Dimulai") in ["Belum Dimulai","On Progress","Selesai","Tertunda"] else 0, key=f"ppt_prob_status_{i}")
-            rows.append({"problem":problem,"facts":facts,"cause":cause,"action":action,"pic":pic,"due":due,"status":status})
-        st.session_state["ppt_problem_rows"]=rows
-
-    # Compose config from session values
-    s_conf={k:st.session_state[f"ppt_{k}_cfg"].copy() for k in DEFAULT_ORDER}
-    s_conf["order"]=[k for k in st.session_state.get("ppt_order_editor", st.session_state["ppt_slide_order"]) if k in DEFAULT_ORDER]
-    s_conf["new_member"]["manual"]=st.session_state["ppt_newmember_manual"]
-    s_conf["problem"]["rows"]=st.session_state["ppt_problem_rows"]
-    active_order=[k for k in s_conf["order"] if s_conf.get(k,{}).get("include",True)]
-
-    with tabs[3]:
-        st.markdown("#### Preview PowerPoint")
-        st.caption("Preview dirender dari file PPTX sementara. Hasil tampilan mengikuti urutan slide dan pengaturan chart yang aktif.")
-        if not active_order:
-            st.warning("Aktifkan minimal satu slide pada Slide Manager.")
+    # ================= SETUP =================
+    st.markdown("### ⚙️ Setup")
+    sc1, sc2, sc3, sc4 = st.columns([1, 1, 1, 1])
+    theme_names = list(THEMES.keys()) if THEMES else ["default"]
+    default_theme_idx = theme_names.index("jne") if "jne" in theme_names else 0
+    with sc1:
+        theme_name = st.selectbox("🎨 Tema", theme_names, index=default_theme_idx,
+                                  key="ppt_theme")
+    with sc2:
+        curr_month = st.selectbox("📅 Bulan Report", all_months,
+                                  index=len(all_months) - 1,
+                                  format_func=_fmt_month, key="ppt_curr_month")
+    with sc3:
+        prev_candidates = [m for m in all_months if m < curr_month]
+        if not prev_candidates:
+            st.warning("Tidak ada bulan sebelum bulan report.")
+            prev_month = curr_month - 1
         else:
-            try:
-                preview_bytes=build_report_pptx(rd, theme, num_fmt, s_conf)
-                preview_key=hashlib.md5(preview_bytes).hexdigest()
-                if st.session_state.get("ppt_preview_key") != preview_key:
-                    with st.spinner("Merender slide preview dari PowerPoint..."):
-                        images, render_error = _render_pptx_pages(preview_bytes)
-                    st.session_state["ppt_preview_key"]=preview_key
-                    st.session_state["ppt_preview_images"]=images
-                    st.session_state["ppt_preview_error"]=render_error
-                    st.session_state["ppt_preview_bytes"]=preview_bytes
-                images=st.session_state.get("ppt_preview_images",[])
-                render_error=st.session_state.get("ppt_preview_error")
-                if images:
-                    idx=st.selectbox("Pilih slide", options=list(range(len(images))), format_func=lambda i:f"Slide {i+1:02d} · {SLIDE_META[active_order[i]][0] if i < len(active_order) else 'Slide'}", key="ppt_preview_idx")
-                    st.image(images[idx], use_container_width=True)
-                    thumbs=st.columns(min(4,len(images)))
-                    for i, col in enumerate(thumbs):
-                        if i < len(images):
-                            with col:
-                                st.image(images[i], caption=f"Slide {i+1}", use_container_width=True)
-                else:
-                    st.warning(render_error or "Preview renderer tidak tersedia.")
-                    st.info("File PowerPoint tetap dapat dibuat. Untuk preview identik di Streamlit Cloud, pasang LibreOffice dan PyMuPDF sesuai catatan instalasi.")
-                    # chart-level preview fallback: display real chart output, not an HTML imitation of a slide.
-                    preview_slide=st.selectbox("Pilih visual untuk dicek", ["Revenue Kumulatif","Growth MoM","Breakdown Segmen","Productivity SCO"], key="ppt_chart_fallback")
-                    if preview_slide=="Revenue Kumulatif": st.image(ch.cumulative_chart(rd.daily_curr,s_conf["cumulative"].get("chart","line"),theme),use_container_width=True)
-                    elif preview_slide=="Growth MoM": st.image(ch.mom_chart(rd.segment_top_curr,rd.segment_top_prev,format_month_id(curr_month),format_month_id(prev_month),theme,s_conf["mom"].get("chart","bar")),use_container_width=True)
-                    elif preview_slide=="Breakdown Segmen": st.image(ch.segment_chart(rd.segment_top_curr,theme,s_conf["segment"].get("chart","donut")),use_container_width=True)
-                    else: st.image(ch.sco_chart(rd.sco_curr,theme,s_conf["productivity"].get("chart","horizontal bar")),use_container_width=True)
-            except Exception as e:
-                st.error(f"Preview gagal dibuat: {e}")
-                preview_bytes=None
+            prev_month = st.selectbox("📅 Bulan Pembanding", prev_candidates,
+                                      index=len(prev_candidates) - 1,
+                                      format_func=_fmt_month, key="ppt_prev_month")
+    with sc4:
+        num_fmt = st.radio("🔢 Format Angka", ["full", "abbr"], index=1,
+                           horizontal=True, key="ppt_num_fmt",
+                           help="full = Rp 12.345.678 · abbr = Rp 12,3 jt")
 
-        st.divider()
-        st.markdown("#### Validasi & Export")
-        problems=[]
-        if not active_order: problems.append("Belum ada slide aktif.")
-        if "new_member" in active_order and not any([s_conf["new_member"].get("manual",{}).get("current"),s_conf["new_member"].get("manual",{}).get("previous"),s_conf["new_member"].get("manual",{}).get("note"),s_conf["new_member"].get("manual",{}).get("sco")]):
-            problems.append("Slide New Member aktif tetapi input manual masih kosong.")
-        if "problem" in active_order and not any(r.get("problem") or r.get("action") for r in s_conf["problem"].get("rows",[])):
-            problems.append("Slide Problem Solving aktif tetapi belum ada problem/action yang diisi.")
-        if problems:
-            for p in problems: st.caption("• "+p)
-        else:
-            st.success("Pemeriksaan dasar selesai. Konfigurasi siap diekspor.")
-        if st.button("🚀 Generate PPT Final", type="primary", use_container_width=True, disabled=not active_order):
+    theme = THEMES.get(theme_name) or {"primary": "#0f9b8e", "secondary": "#ffd166", "accent": "#00b4d8"}
+
+    # color chips preview
+    chips = st.columns(3)
+    for i, key in enumerate(("primary", "secondary", "accent")):
+        with chips[i]:
+            st.markdown(
+                f"<div style='background:{theme.get(key, '#888')};padding:6px;border-radius:8px;"
+                f"text-align:center;color:white;font-size:11px;font-weight:600'>"
+                f"{key.upper()}</div>", unsafe_allow_html=True)
+
+    # Prepare data with session_state cache
+    cache_key = (_df_hash(df_global), str(curr_month), str(prev_month))
+    if st.session_state.get("ppt_rd_key") != cache_key:
+        with st.spinner("Menyiapkan report data..."):
             try:
-                with st.spinner("Menyusun file PowerPoint final..."):
-                    final_bytes=build_report_pptx(rd,theme,num_fmt,s_conf)
-                st.session_state["ppt_report_bytes"]=final_bytes
-                st.session_state["ppt_report_filename"]=f"Laporan_KP_Grand_Taruma_{curr_month.year}_{curr_month.month:02d}_vs_{prev_month.year}_{prev_month.month:02d}.pptx"
-                st.success(f"PPT berhasil dibuat · {len(active_order)} slide · {len(final_bytes)/1024:.0f} KB")
+                st.session_state["ppt_rd"] = dt.prepare_report(df_global, curr_month, prev_month)
+                st.session_state["ppt_rd_key"] = cache_key
             except Exception as e:
-                st.error(f"Gagal generate PPT: {e}")
-        if "ppt_report_bytes" in st.session_state:
-            st.download_button("⬇️ Download PPT Final", data=st.session_state["ppt_report_bytes"], file_name=st.session_state.get("ppt_report_filename","Laporan_KP_Grand_Taruma.pptx"), mime="application/vnd.openxmlformats-officedocument.presentationml.presentation", use_container_width=True)
+                st.error(f"Gagal prepare data: {e}")
+                st.code(traceback.format_exc())
+                return
+    rd = st.session_state["ppt_rd"]
+
+    st.markdown("---")
+    st.markdown("### 📑 Konfigurasi Slide")
+    st.caption("Klik tiap slide di bawah untuk atur jenis chart & lihat preview.")
+
+    settings = {}
+
+    # ---------- 1. COVER ----------
+    with st.expander("1/12 · 🎨 Cover", expanded=False):
+        cover_theme = st.selectbox("Cover Theme", ["Default"],
+                                   key="ppt_cover_theme",
+                                   help="Coming soon: pilihan tema cover custom")
+        settings["cover"] = {"cover_theme": cover_theme}
+        st.caption(f"Preview: cover slide dengan judul, periode "
+                   f"**{_fmt_month(curr_month)}** vs pembanding **{_fmt_month(prev_month)}**, dan logo.")
+
+    # ---------- 2. SUMMARY ----------
+    with st.expander("2/12 · 📋 Executive Summary", expanded=False):
+        show_tbl = st.checkbox("Tampilkan tabel perbandingan", value=True,
+                               key="ppt_summary_tbl")
+        settings["summary"] = {"show_table": show_tbl}
+        _preview_summary(rd, theme, num_fmt, show_tbl)
+
+    # ---------- 3. CUMULATIVE ----------
+    with st.expander("3/12 · 📈 Revenue Kumulatif Harian", expanded=False):
+        cc1, cc2 = st.columns([2, 1])
+        with cc1:
+            cum_type = st.selectbox("Jenis Chart",
+                                    ["line", "area", "bar", "line marker"],
+                                    key="ppt_cum_type")
+        with cc2:
+            cum_tbl = st.checkbox("Tampilkan tabel mingguan", value=True,
+                                  key="ppt_cum_tbl")
+        settings["cumulative"] = {"chart_type": cum_type, "show_table": cum_tbl}
+        _preview_cumulative(rd, theme, num_fmt, cum_type, cum_tbl)
+
+    # ---------- 4. MOM ----------
+    with st.expander("4/12 · 📊 Pertumbuhan MoM per Segmen", expanded=False):
+        mc1, mc2 = st.columns([2, 1])
+        with mc1:
+            mom_type = st.selectbox("Jenis Chart",
+                                    ["bar", "stacked bar", "line"],
+                                    key="ppt_mom_type")
+        with mc2:
+            mom_tbl = st.checkbox("Tampilkan tabel per segmen", value=True,
+                                  key="ppt_mom_tbl")
+        settings["mom"] = {"chart_type": mom_type, "show_table": mom_tbl}
+        _preview_mom(rd, theme, num_fmt, mom_type, mom_tbl)
+
+    # ---------- 5. SEGMENT ----------
+    with st.expander("5/12 · 🍩 Breakdown Revenue per Segmen", expanded=False):
+        sg1, sg2 = st.columns([2, 1])
+        with sg1:
+            seg_type = st.selectbox("Jenis Chart",
+                                    ["donut", "pie", "bar", "horizontal bar"],
+                                    key="ppt_seg_type")
+        with sg2:
+            seg_tbl = st.checkbox("Tampilkan tabel detail", value=True,
+                                  key="ppt_seg_tbl")
+        settings["segment"] = {"chart_type": seg_type, "show_table": seg_tbl}
+        _preview_segment(rd, theme, num_fmt, seg_type, seg_tbl)
+
+    # ---------- 6. PRODUCTIVITY ----------
+    with st.expander("6/12 · 👨‍💼 Productivity SCO", expanded=False):
+        pc1, pc2 = st.columns([2, 1])
+        with pc1:
+            prod_type = st.selectbox("Jenis Chart",
+                                     ["horizontal bar", "bar", "none"],
+                                     key="ppt_prod_type")
+        with pc2:
+            prod_tbl = st.checkbox("Tampilkan tabel SCO", value=True,
+                                   key="ppt_prod_tbl")
+        settings["productivity"] = {"chart_type": prod_type, "show_table": prod_tbl}
+        _preview_productivity(rd, theme, num_fmt, prod_type, prod_tbl)
+
+    # ---------- 7. NEW MEMBER ----------
+    with st.expander("7/12 · 🆕 Pencapaian New Member", expanded=False):
+        st.caption("Slide ini butuh input manual. Default kosong.")
+        nm1, nm2 = st.columns(2)
+        with nm1:
+            nm_curr = st.number_input("New Member Bulan Ini", min_value=0, value=0,
+                                       step=1, key="ppt_nm_curr")
+        with nm2:
+            nm_prev = st.number_input("New Member Bulan Sebelumnya", min_value=0,
+                                       value=0, step=1, key="ppt_nm_prev")
+        nm_note = st.text_area("Catatan / Insight (opsional)", value="",
+                                key="ppt_nm_note", height=80)
+        st.markdown("**Breakdown per SCO** (opsional):")
+        sco_seed = pd.DataFrame([{"SCO": "", "Count": 0}] * 3)
+        sco_edited = st.data_editor(sco_seed, num_rows="dynamic",
+                                     key="ppt_nm_sco_editor",
+                                     use_container_width=True)
+        sco_rows = []
+        for _, r in sco_edited.iterrows():
+            nama = str(r.get("SCO", "")).strip()
+            if nama:
+                try:
+                    cnt = int(r.get("Count", 0) or 0)
+                except Exception:
+                    cnt = 0
+                sco_rows.append({"sco": nama, "count": cnt})
+        manual_data = {"current": nm_curr, "previous": nm_prev,
+                       "note": nm_note, "sco": sco_rows}
+        settings["new_member"] = {"manual_data": manual_data}
+        _preview_new_member(manual_data)
+
+    # ---------- 8. TOP CASH ----------
+    with st.expander("8/12 · 💰 Top Customer Cash", expanded=False):
+        tc1, tc2, tc3 = st.columns(3)
+        with tc1:
+            tc_topn = st.selectbox("Top N", [10, 15, 20, 30, 50], index=2,
+                                    key="ppt_tc_topn")
+        with tc2:
+            tc_type = st.selectbox("Jenis Chart",
+                                    ["none", "horizontal bar", "bar"],
+                                    key="ppt_tc_type")
+        with tc3:
+            tc_tbl = st.checkbox("Tampilkan tabel", value=True,
+                                  key="ppt_tc_tbl")
+        settings["top_cash"] = {"top_n": tc_topn, "chart_type": tc_type,
+                                 "show_table": tc_tbl}
+        _preview_top_customer(rd, theme, num_fmt, "Cash", tc_topn, tc_type,
+                              tc_tbl, rd.top_cash)
+
+    # ---------- 9. TOP CASHLESS ----------
+    with st.expander("9/12 · 💳 Top Customer Cashless", expanded=False):
+        tl1, tl2, tl3 = st.columns(3)
+        with tl1:
+            tl_topn = st.selectbox("Top N", [10, 15, 20, 30, 50], index=2,
+                                    key="ppt_tl_topn")
+        with tl2:
+            tl_type = st.selectbox("Jenis Chart",
+                                    ["none", "horizontal bar", "bar"],
+                                    key="ppt_tl_type")
+        with tl3:
+            tl_tbl = st.checkbox("Tampilkan tabel", value=True,
+                                  key="ppt_tl_tbl")
+        settings["top_cashless"] = {"top_n": tl_topn, "chart_type": tl_type,
+                                     "show_table": tl_tbl}
+        _preview_top_customer(rd, theme, num_fmt, "Cashless", tl_topn, tl_type,
+                              tl_tbl, rd.top_cashless)
+
+    # ---------- 10. HIGHLIGHT ----------
+    with st.expander("10/12 · ⭐ Highlight", expanded=False):
+        settings["highlight"] = {}
+        _preview_highlight(rd)
+
+    # ---------- 11. PROBLEM SOLVING ----------
+    with st.expander("11/12 · 🛠️ Problem Solving & Action Plan", expanded=False):
+        st.caption("Slide ini butuh input manual. Default kosong.")
+        prob_seed = pd.DataFrame([{
+            "Problem": "", "Data / Fakta": "", "Akar Masalah": "",
+            "Action Plan": "", "PIC": "", "Status": "", "Due": ""
+        }] * 3)
+        prob_edited = st.data_editor(prob_seed, num_rows="dynamic",
+                                      key="ppt_problem_editor",
+                                      use_container_width=True)
+        prob_rows = []
+        for _, r in prob_edited.iterrows():
+            if str(r.get("Problem", "")).strip():
+                prob_rows.append({
+                    "problem": r.get("Problem", ""),
+                    "facts": r.get("Data / Fakta", ""),
+                    "cause": r.get("Akar Masalah", ""),
+                    "action": r.get("Action Plan", ""),
+                    "pic": r.get("PIC", ""),
+                    "status": r.get("Status", ""),
+                    "due": r.get("Due", ""),
+                })
+        settings["problem"] = {"problem_rows": prob_rows}
+        _preview_problem(prob_rows)
+
+    # ---------- 12. CLOSING ----------
+    with st.expander("12/12 · 🙏 Closing", expanded=False):
+        settings["closing"] = {}
+        st.caption("Preview: slide penutup (template statis).")
+        st.markdown("> **Terima Kasih** — *Connecting Happiness* — "
+                    f"Laporan Kinerja {_fmt_month(curr_month)} · KP Grand Taruma")
+
+    # ================= GENERATE =================
+    st.markdown("---")
+    st.markdown("### 🚀 Generate PPTX")
+    if st.button("🎯 Build PPTX", type="primary", use_container_width=True):
+        with st.spinner("Membangun 12 slide..."):
+            try:
+                logo_bytes = _load_logo_bytes()
+                pptx_bytes = _build_pptx(rd, theme, num_fmt, settings, logo_bytes)
+                st.session_state["ppt_bytes"] = pptx_bytes
+                fname = f"Laporan_{_fmt_month(curr_month).replace(' ', '_')}.pptx"
+                st.session_state["ppt_filename"] = fname
+                st.success(f"✅ PPTX siap — {len(pptx_bytes) // 1024} KB")
+            except Exception as e:
+                st.error(f"Gagal build PPTX: {e}")
+                st.code(traceback.format_exc())
+
+    if "ppt_bytes" in st.session_state:
+        st.download_button(
+            "📥 Download PPTX",
+            data=st.session_state["ppt_bytes"],
+            file_name=st.session_state.get("ppt_filename", "report.pptx"),
+            mime="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            use_container_width=True,
+        )
