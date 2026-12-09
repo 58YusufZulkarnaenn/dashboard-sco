@@ -1,12 +1,7 @@
-"""Orchestrator + Streamlit UI."""
 import io
 import pandas as pd
 from pptx import Presentation
-from pptx.util import Inches
-
-from ppt_brand import (
-    SLIDE_W, SLIDE_H, format_month_id, format_rupiah, load_jne_logo,
-)
+from ppt_brand import SLIDE_W, SLIDE_H, format_month_id, format_rupiah, load_jne_logo, THEMES
 from ppt_data import prepare_report
 from ppt_slides import (
     slide_cover, slide_summary, slide_cumulative, slide_mom, slide_segment,
@@ -14,27 +9,27 @@ from ppt_slides import (
     slide_highlight, slide_problem_solving, slide_closing,
 )
 
-
-def build_report_pptx(rd) -> bytes:
-    """Build PPTX from ReportData."""
+def build_report_pptx(rd, theme, chart_type, num_fmt, enabled_slides) -> bytes:
     prs = Presentation()
     prs.slide_width = SLIDE_W
     prs.slide_height = SLIDE_H
-
     logo_bytes = load_jne_logo()
 
+    # Cover selalu wajib ada
     slide_cover(prs, rd, logo_bytes)
-    slide_summary(prs, rd, logo_bytes)
-    slide_cumulative(prs, rd, logo_bytes)
-    slide_mom(prs, rd, logo_bytes)
-    slide_segment(prs, rd, logo_bytes)
-    slide_productivity(prs, rd, logo_bytes)
-    slide_new_member(prs, rd, logo_bytes)
-    slide_top_cash(prs, rd, logo_bytes)
-    slide_top_cashless(prs, rd, logo_bytes)
-    slide_highlight(prs, rd, logo_bytes)
-    slide_problem_solving(prs, rd, logo_bytes)
-    slide_closing(prs, rd, logo_bytes)
+    
+    if enabled_slides.get("summary", True): slide_summary(prs, rd, logo_bytes, theme, num_fmt)
+    if enabled_slides.get("cumulative", True): slide_cumulative(prs, rd, logo_bytes, theme, chart_type, num_fmt)
+    if enabled_slides.get("mom", True): slide_mom(prs, rd, logo_bytes, theme, num_fmt)
+    if enabled_slides.get("segment", True): slide_segment(prs, rd, logo_bytes, theme, num_fmt)
+    if enabled_slides.get("productivity", True): slide_productivity(prs, rd, logo_bytes, theme, num_fmt)
+    if enabled_slides.get("new_member", True): slide_new_member(prs, rd, logo_bytes)
+    if enabled_slides.get("top_cash", True): slide_top_cash(prs, rd, logo_bytes, theme, num_fmt)
+    if enabled_slides.get("top_cashless", True): slide_top_cashless(prs, rd, logo_bytes, theme, num_fmt)
+    if enabled_slides.get("highlight", True): slide_highlight(prs, rd, logo_bytes, theme)
+    if enabled_slides.get("problem", True): slide_problem_solving(prs, rd, logo_bytes, theme)
+    
+    slide_closing(prs, rd, logo_bytes) # Closing selalu wajib ada
 
     buf = io.BytesIO()
     prs.save(buf)
@@ -67,25 +62,15 @@ def render_ppt_report_page(df_global: pd.DataFrame):
         st.error("⚠️ Tidak ada bulan dengan data.")
         return
 
+    # --- TANGGAL ---
     col1, col2 = st.columns(2)
     with col1:
-        curr_month = st.selectbox(
-            "📅 Bulan Laporan",
-            options=months_avail,
-            format_func=format_month_id,
-            index=0,
-        )
+        curr_month = st.selectbox("📅 Bulan Laporan", options=months_avail, format_func=format_month_id, index=0)
     with col2:
         default_prev = curr_month - 1
         idx_prev = months_avail.index(default_prev) if default_prev in months_avail else 0
-        prev_month = st.selectbox(
-            "📅 Bulan Pembanding",
-            options=months_avail,
-            format_func=format_month_id,
-            index=idx_prev,
-        )
+        prev_month = st.selectbox("📅 Bulan Pembanding", options=months_avail, format_func=format_month_id, index=idx_prev)
 
-    # Validasi
     if prev_month == curr_month:
         st.warning("⚠️ Bulan laporan dan pembanding tidak boleh sama.")
         return
@@ -93,42 +78,46 @@ def render_ppt_report_page(df_global: pd.DataFrame):
         st.warning("⚠️ Bulan pembanding harus lebih awal dari bulan laporan.")
         return
 
-    # Preview
-    with st.expander("👁️ Preview Data", expanded=False):
-        df_c = df[df["Bulan"] == curr_month]
-        df_p = df[df["Bulan"] == prev_month]
-        c1, c2 = st.columns(2)
-        with c1:
-            st.markdown(f"**{format_month_id(curr_month)}**")
-            st.metric("Transaksi", len(df_c))
-            st.metric("Revenue", format_rupiah(df_c["Revenue"].sum(), abbreviated=False))
-        with c2:
-            st.markdown(f"**{format_month_id(prev_month)}**")
-            st.metric("Transaksi", len(df_p))
-            st.metric("Revenue", format_rupiah(df_p["Revenue"].sum(), abbreviated=False))
+    st.markdown("---")
+    st.markdown("**⚙️ Pengaturan Visual (Advanced)**")
+    
+    # --- PENGATURAN VISUAL ---
+    v1, v2, v3 = st.columns(3)
+    with v1:
+        theme_key = st.selectbox("Tema Warna Aksen", options=list(THEMES.keys()), format_func=lambda x: x.upper(), index=0)
+    with v2:
+        chart_type = st.selectbox("Gaya Chart Tren", options=["line", "area", "bar"], format_func=lambda x: x.upper(), index=0)
+    with v3:
+        num_fmt = st.radio("Format Angka", options=["abbr", "full"], format_func=lambda x: "Ringkas (Rp 1 Jt)" if x == "abbr" else "Full (Rp 1.000.000)", horizontal=True)
 
     st.markdown("---")
-    st.markdown("**📄 Struktur PPT (12 slide):**")
-    st.markdown("""
-    1. Cover
-    2. Revenue vs Target - Summary *(target diisi manual)*
-    3. Revenue Kumulatif Harian
-    4. Growth MoM per Segmen
-    5. Breakdown Segmen (donut + tabel)
-    6. Productivity per SCO
-    7. New Member *(placeholder manual)*
-    8. Top 20 Customer Cash
-    9. Top 20 Customer Cashless
-    10. Highlight
-    11. Problem Solving *(placeholder manual)*
-    12. Closing
-    """)
+    st.markdown("**📄 Pilih Slide yang Dicetak**")
+    
+    # --- PILIH SLIDE ---
+    s1, s2, s3, s4 = st.columns(4)
+    enabled_slides = {
+        "summary": s1.checkbox("Summary", value=True),
+        "cumulative": s2.checkbox("Cumulative", value=True),
+        "mom": s3.checkbox("MoM Growth", value=True),
+        "segment": s4.checkbox("Segment Breakdown", value=True),
+        
+        "productivity": s1.checkbox("Productivity", value=True),
+        "new_member": s2.checkbox("New Member", value=True),
+        "top_cash": s3.checkbox("Top 20 Cash", value=True),
+        "top_cashless": s4.checkbox("Top 20 Cashless", value=True),
+        
+        "highlight": s1.checkbox("Highlight", value=True),
+        "problem": s2.checkbox("Problem Solving", value=True),
+    }
 
+    st.markdown("---")
+    
     if st.button("🚀 Generate PPT", type="primary", use_container_width=True):
         try:
             with st.spinner("Menyusun PPT..."):
                 rd = prepare_report(df_global, curr_month, prev_month)
-                pptx_bytes = build_report_pptx(rd)
+                theme = THEMES[theme_key]
+                pptx_bytes = build_report_pptx(rd, theme, chart_type, num_fmt, enabled_slides)
             st.session_state["ppt_report_bytes"] = pptx_bytes
             st.success(f"✅ PPT siap! ({len(pptx_bytes)/1024:.1f} KB)")
             st.balloons()
@@ -139,9 +128,7 @@ def render_ppt_report_page(df_global: pd.DataFrame):
                 st.code(traceback.format_exc())
 
     if "ppt_report_bytes" in st.session_state:
-        fname = (f"Laporan_KP_Grand_Taruma_"
-                 f"{curr_month.year}_{curr_month.month:02d}_"
-                 f"vs_{prev_month.year}_{prev_month.month:02d}.pptx")
+        fname = (f"Laporan_KP_Grand_Taruma_{curr_month.year}_{curr_month.month:02d}_vs_{prev_month.year}_{prev_month.month:02d}.pptx")
         st.download_button(
             "⬇️ Download PPT",
             data=st.session_state["ppt_report_bytes"],
