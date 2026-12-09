@@ -9,7 +9,9 @@ import requests
 from header_photo_data import HEADER_PHOTO_B64
 from streamlit_lottie import st_lottie
 import sqlite3
-from export_ppt import build_report_pptx, load_target_df, segment_mapping_preview, default_prev, Period
+
+# IMPORT DARI FILE BARU (PPT GENERATOR)
+from ppt_builder import render_ppt_report_page
 
 # ==========================================
 # 1. SETTING HALAMAN & INJEKSI CSS PREMIUM
@@ -17,7 +19,7 @@ from export_ppt import build_report_pptx, load_target_df, segment_mapping_previe
 st.set_page_config(page_title="Dashboard SCO", page_icon="📦", layout="wide")
 
 # ------------------------------------------
-# PALET WARNA BRAND
+# PALET WARNA BRAND (dipakai konsisten di semua chart)
 # ------------------------------------------
 BRAND_TEAL = "#64ffda"
 BRAND_TEAL_DARK = "#0f9b8e"
@@ -25,15 +27,23 @@ BRAND_GOLD = "#ffd166"
 BRAND_CYAN = "#00b4d8"
 BRAND_WHITE = "#ffffff"
 
+# Palet kategorikal (dipakai utk chart per-SCO, per-layanan, dll)
 BRAND_CATEGORICAL = [BRAND_TEAL, BRAND_GOLD, BRAND_CYAN, "#0096c7", "#48cae4", "#ffe066", "#80ffdb", "#ade8f4"]
+
+# Palet sequential/gradient (dipakai utk chart yang di-rank by value, ex: Top Customer)
 BRAND_SEQUENTIAL = ["#0f9b8e", "#14b8a6", "#2dd4bf", "#5eead4", "#99f6e4", "#64ffda"]
 BRAND_SEQUENTIAL_GOLD = ["#7a5c00", "#b8860b", "#daa520", "#e8b923", "#ffd166", "#ffe699"]
 
 def add_custom_css():
     st.markdown("""
     <style>
+    /* Injeksi Google Fonts (Plus Jakarta Sans) */
     @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
-    html, body, [class*="css"] { font-family: 'Plus Jakarta Sans', sans-serif !important; }
+    
+    html, body, [class*="css"] {
+        font-family: 'Plus Jakarta Sans', sans-serif !important;
+    }
+    
     [data-testid="stAppViewContainer"] {
         background: linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%);
         color: #ffffff;
@@ -41,14 +51,18 @@ def add_custom_css():
     [data-testid="stHeader"] { background: rgba(0,0,0,0); }
     [data-testid="stSidebar"] {
         background: rgba(15, 32, 39, 0.6) !important;
-        backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px);
+        backdrop-filter: blur(15px);
+        -webkit-backdrop-filter: blur(15px);
         border-right: 1px solid rgba(255, 255, 255, 0.1);
     }
     [data-testid="stMetric"] {
         background: rgba(255, 255, 255, 0.05);
-        backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-        border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 15px;
-        padding: 20px; box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 15px;
+        padding: 20px;
+        box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
         transition: transform 0.3s ease, box-shadow 0.3s ease, border 0.3s ease;
     }
     [data-testid="stMetric"]:hover {
@@ -58,6 +72,7 @@ def add_custom_css():
     }
     [data-testid="stMetricLabel"] { color: #a8b2d1 !important; font-weight: 600; font-size: 1.1rem; }
     [data-testid="stMetricValue"] { color: #64ffda !important; font-weight: 800; }
+    
     .stTabs [data-baseweb="tab-list"] {
         gap: 10px; background-color: rgba(255, 255, 255, 0.05);
         border-radius: 15px; padding: 10px; box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
@@ -72,21 +87,30 @@ def add_custom_css():
         border: 1px solid rgba(100, 255, 218, 0.3) !important; box-shadow: 0 0 15px rgba(100, 255, 218, 0.1);
     }
     h1, h2, h3, p, .stMarkdown { color: #ffffff !important; }
+    
     .insight-box {
         background: linear-gradient(90deg, rgba(100, 255, 218, 0.15) 0%, rgba(100, 255, 218, 0.0) 100%);
-        border-left: 5px solid #64ffda; padding: 15px 20px;
-        border-radius: 5px 15px 15px 5px; margin-bottom: 25px;
-        font-size: 1.1rem; color: #e6f1ff;
+        border-left: 5px solid #64ffda;
+        padding: 15px 20px;
+        border-radius: 5px 15px 15px 5px;
+        margin-bottom: 25px;
+        font-size: 1.1rem;
+        color: #e6f1ff;
         box-shadow: 0 4px 15px rgba(0,0,0,0.1);
         transition: box-shadow 0.3s ease;
     }
-    .insight-box:hover { box-shadow: 0 4px 20px rgba(100, 255, 218, 0.25); }
+    .insight-box:hover {
+        box-shadow: 0 4px 20px rgba(100, 255, 218, 0.25);
+    }
     .insight-box.insight-warning {
         background: linear-gradient(90deg, rgba(255, 209, 102, 0.15) 0%, rgba(255, 209, 102, 0.0) 100%);
         border-left: 5px solid #ffd166;
     }
+
+    /* ============ POLISH: Chart container hover glow ============ */
     [data-testid="stVegaLiteChart"], [data-testid="stArrowVegaLiteChart"] {
-        border-radius: 15px; padding: 10px;
+        border-radius: 15px;
+        padding: 10px;
         transition: box-shadow 0.35s ease, transform 0.25s ease, background 0.35s ease;
         border: 1px solid transparent;
     }
@@ -95,8 +119,11 @@ def add_custom_css():
         border: 1px solid rgba(100, 255, 218, 0.25);
         background: rgba(255, 255, 255, 0.02);
     }
+    
+    /* pydeck map container glow */
     [data-testid="stDeckGlJsonChart"] {
-        border-radius: 15px; overflow: hidden;
+        border-radius: 15px;
+        overflow: hidden;
         border: 1px solid rgba(255, 255, 255, 0.1);
         box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
         transition: box-shadow 0.35s ease, border 0.35s ease;
@@ -105,8 +132,11 @@ def add_custom_css():
         box-shadow: 0 12px 40px rgba(100, 255, 218, 0.2);
         border: 1px solid rgba(100, 255, 218, 0.3);
     }
+
+    /* ============ POLISH: Dataframe/table rounded corners ============ */
     [data-testid="stDataFrame"] {
-        border-radius: 15px; overflow: hidden;
+        border-radius: 15px;
+        overflow: hidden;
         border: 1px solid rgba(255, 255, 255, 0.1);
         box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.25);
         transition: box-shadow 0.3s ease, border 0.3s ease;
@@ -115,13 +145,20 @@ def add_custom_css():
         box-shadow: 0 10px 36px rgba(100, 255, 218, 0.15);
         border: 1px solid rgba(100, 255, 218, 0.25);
     }
+
+    /* ============ FOOTER ============ */
     .app-footer {
-        text-align: center; color: #a8b2d1;
-        padding: 28px 0 10px 0; font-size: 0.85rem;
-        opacity: 0.8; border-top: 1px solid rgba(255,255,255,0.08);
+        text-align: center;
+        color: #a8b2d1;
+        padding: 28px 0 10px 0;
+        font-size: 0.85rem;
+        opacity: 0.8;
+        border-top: 1px solid rgba(255,255,255,0.08);
         margin-top: 30px;
     }
     .app-footer b { color: #64ffda; }
+
+    /* ============ st.toast styling nudge ============ */
     [data-testid="stToast"] {
         background: rgba(15, 32, 39, 0.95) !important;
         border: 1px solid rgba(100, 255, 218, 0.3) !important;
@@ -138,18 +175,18 @@ add_custom_css()
 @st.cache_data
 def load_lottieurl(url: str):
     try:
-        r = requests.get(url, timeout=5)  # FIX: tambahin timeout biar gak hang
+        r = requests.get(url, timeout=5)
         if r.status_code != 200:
             return None
         return r.json()
-    except Exception:  # FIX: jangan bare except
+    except Exception:
         return None
 
 lottie_empty = load_lottieurl("https://lottie.host/8c0678a3-2c1b-4171-af63-1463132e01df/p3F2Q1MTh5.json")
 
 
 # ==========================================
-# 2. TEMA ALTAIR GLOBAL
+# 2. TEMA ALTAIR GLOBAL (SEAMLESS BACKGROUND)
 # ==========================================
 def altair_dark_theme():
     return {
@@ -157,12 +194,16 @@ def altair_dark_theme():
             "background": "transparent",
             "view": {"stroke": "transparent"},
             "axis": {
-                "labelColor": "#a8b2d1", "titleColor": "#a8b2d1",
+                "labelColor": "#a8b2d1",
+                "titleColor": "#a8b2d1",
                 "gridColor": "rgba(255,255,255,0.05)",
                 "domainColor": "rgba(255,255,255,0.1)",
                 "tickColor": "rgba(255,255,255,0.1)"
             },
-            "legend": {"labelColor": "#a8b2d1", "titleColor": "#a8b2d1"},
+            "legend": {
+                "labelColor": "#a8b2d1",
+                "titleColor": "#a8b2d1"
+            },
             "title": {"color": "#ffffff"},
             "range": {
                 "category": BRAND_CATEGORICAL,
@@ -171,15 +212,15 @@ def altair_dark_theme():
             }
         }
     }
-
 alt.themes.register("dark_custom", altair_dark_theme)
 alt.themes.enable("dark_custom")
 
-# Notifikasi welcome
+# ==========================================
+# NOTIFIKASI TOAST (Hanya muncul sekali saat web di-load)
+# ==========================================
 if 'welcome_toast' not in st.session_state:
     st.toast('🚀 Selamat datang di Dashboard KP Grand Taruma! Memuat data analitik...', icon='🔥')
     st.session_state['welcome_toast'] = True
-
 
 # ==========================================
 # FUNGSI KELOLA DATA & STANDARISASI
@@ -188,6 +229,7 @@ def clean_destination(dest, kpi_type):
     if pd.isna(dest) or str(dest).strip() == "-" or str(dest).strip() == "":
         return "-"
     dest_str = str(dest).strip().upper()
+    
     if kpi_type == "Cashless":
         code = dest_str[:3]
         mapping = {
@@ -200,18 +242,15 @@ def clean_destination(dest, kpi_type):
             'KDI': 'KENDARI', 'AMQ': 'AMBON', 'DJJ': 'JAYAPURA', 'TRK': 'TARAKAN'
         }
         return mapping.get(code, code)
-    return dest_str.split(',')[0].strip()
-
+    else:
+        return dest_str.split(',')[0].strip()
 
 def _get_db_mtime(path="dashboard_sco.db"):
-    """Return mtime file DB buat cache invalidation. None kalau file gak ada."""
     try:
         return os.path.getmtime(path)
     except OSError:
         return None
 
-
-# FIX 3 (beneran): sekarang beneran pakai db_mtime sebagai cache key
 @st.cache_data
 def load_data_from_db(db_mtime=None):
     try:
@@ -219,7 +258,6 @@ def load_data_from_db(db_mtime=None):
     except Exception:
         return pd.DataFrame(), pd.DataFrame()
 
-    # Tabel utama
     try:
         df_master = pd.read_sql_query("SELECT * FROM transaksi", conn)
         if not df_master.empty and 'Date' in df_master.columns:
@@ -227,7 +265,6 @@ def load_data_from_db(db_mtime=None):
     except Exception:
         df_master = pd.DataFrame()
 
-    # Tabel hari kerja
     try:
         df_rata2 = pd.read_sql_query("SELECT * FROM hari_kerja", conn)
     except Exception:
@@ -236,13 +273,10 @@ def load_data_from_db(db_mtime=None):
     conn.close()
     return df_master, df_rata2
 
-
 def format_rupiah(val):
     return f"Rp {val:,.0f}".replace(",", ".")
 
-
 def _to_date(x):
-    """Konversi datetime → date; kalau udah date, balikin apa adanya."""
     if hasattr(x, "date") and callable(getattr(x, "date", None)):
         try:
             return x.date()
@@ -250,21 +284,16 @@ def _to_date(x):
             return x
     return x
 
-
 def _parse_date_range(value):
-    """Normalisasi hasil st.date_input → tuple (start, end) atau None."""
     if isinstance(value, (tuple, list)):
         if len(value) == 2:
             return (value[0], value[1])
         if len(value) == 1:
             return (value[0], value[0])
         return None
-    # single date object
     return (value, value)
 
-
 def style_top_row(df):
-    """Highlight baris juara (index pertama) dengan emas tipis."""
     if df is None or df.empty:
         return df
 
@@ -275,29 +304,24 @@ def style_top_row(df):
 
     return df.style.apply(_highlight, axis=1)
 
-
 # ==========================================
 # FITUR: ANALISA FAKTOR REVENUE
 # ==========================================
 WARNA_TURUN = "#ff6b6b"
 
-
 def rupiah_selisih(val):
     tanda = "+" if val > 0.5 else "-" if val < -0.5 else ""
     return f"{tanda}{format_rupiah(abs(val))}"
-
 
 def teks_persen(lama, baru):
     if lama == 0:
         return "n/a"
     return f"{(baru - lama) / abs(lama) * 100:+.1f}%"
 
-
 def ringkas_periode(df):
     resi = len(df)
     rev = float(df['Revenue'].sum()) if 'Revenue' in df.columns else 0.0
     return {'resi': resi, 'rev': rev, 'avg': rev / resi if resi else 0}
-
 
 def banding_dimensi(df_a, df_b, kolom):
     def _agg(df, label):
@@ -311,7 +335,6 @@ def banding_dimensi(df_a, df_b, kolom):
     hasil['Selisih Resi'] = hasil['Resi B'] - hasil['Resi A']
     hasil.index.name = kolom
     return hasil.reset_index().sort_values('Selisih Rev')
-
 
 def tampil_dimensi(df_a, df_b, kolom, label):
     data = banding_dimensi(df_a, df_b, kolom)
@@ -352,7 +375,6 @@ def tampil_dimensi(df_a, df_b, kolom, label):
     tabel['Selisih Rev'] = tabel['Selisih Rev'].apply(rupiah_selisih)
     st.caption("Tabel diurutkan dari penurunan terbesar ke kenaikan terbesar.")
     st.dataframe(tabel, use_container_width=True, hide_index=True)
-
 
 def render_analisa_faktor(df_sumber):
     st.header("🔍 Analisa Faktor Revenue SCO")
@@ -395,7 +417,6 @@ def render_analisa_faktor(df_sumber):
         options=sorted(df_all['SCO'].astype(str).unique()), key="faktor_sco"
     )
 
-    # FIX: pakai _parse_date_range, jangan len() langsung
     rng_a = _parse_date_range(periode_a)
     rng_b = _parse_date_range(periode_b)
     if rng_a is None or rng_b is None or len(rng_a) != 2 or len(rng_b) != 2:
@@ -540,7 +561,7 @@ def render_analisa_faktor(df_sumber):
         ('Service', 'Layanan'), ('Destination', 'Destinasi'), ('Payment_Method', 'Metode Bayar')
     ] if k in df_all.columns]
 
-    if not dimensi:  # FIX: jaga-jaga kalau kosong
+    if not dimensi:
         st.info("Tidak ada kolom dimensi yang tersedia untuk dirinci.")
         return
 
@@ -550,27 +571,43 @@ def render_analisa_faktor(df_sumber):
 
 
 # ==========================================
-# SIDEBAR KIRI
+# SIDEBAR KIRI & MODE SELECTOR
 # ==========================================
 with st.sidebar:
     st.image("https://cdn-icons-png.flaticon.com/512/3063/3063822.png", width=100)
+    st.markdown("---")
+    
+    # MENU PILIH MODE (Dashboard vs PPT Report)
+    app_mode = st.radio(
+        "🎯 Mode Aplikasi",
+        ["🏠 Dashboard", "📊 PPT Report"],
+        key="app_mode_selector"
+    )
 
-# Load data (dengan mtime supaya cache auto-invalidate kalau DB berubah)
+# Load data (wajib dipanggil sebelum branching)
 df_global, df_rata2_active = load_data_from_db(_get_db_mtime())
 
 if df_global is None or df_global.empty:
     st.error("⚠️ Data Master kosong. Pastikan file dashboard_sco.db sudah di-upload ke GitHub dan punya tabel `transaksi`.")
     st.stop()
 
+# BRANCHING: Kalau user pilih PPT Report, tampilkan itu aja dan hentikan sisa eksekusi
+if app_mode == "📊 PPT Report":
+    render_ppt_report_page(df_global)
+    st.stop()
+
+# ==========================================
+# SISA KODE DASHBOARD (TIDAK BERUBAH)
+# ==========================================
 st.sidebar.markdown("---")
 st.sidebar.header("🔍 Filter Analytics")
 
 available_kpis = df_global['KPI'].unique().tolist()
 selected_kpi = st.sidebar.selectbox("📊 Pilih Pilar KPI:", options=available_kpis)
 
-df_active = df_global.dropna(subset=['Date', 'SCO']).copy()  # FIX: .copy() biar aman
+df_active = df_global.dropna(subset=['Date', 'SCO']).copy()
 df_active['Date_Only'] = df_active['Date'].dt.date
-df_kpi_only = df_active[df_active['KPI'] == selected_kpi].copy()  # FIX: .copy()
+df_kpi_only = df_active[df_active['KPI'] == selected_kpi].copy()
 
 if df_kpi_only.empty:
     st.warning(f"Data untuk KPI {selected_kpi} kosong.")
@@ -583,7 +620,6 @@ date_range = st.sidebar.date_input(
     min_value=min_date, max_value=max_date
 )
 
-# FIX: parse aman — jangan len() langsung
 _rng_main = _parse_date_range(date_range)
 if _rng_main is None:
     start_date = end_date = min_date
@@ -609,54 +645,6 @@ st.sidebar.download_button(
     label=f"Download Rekap {selected_kpi} (CSV)",
     data=csv_data, file_name=f"Data_Export_{selected_kpi}.csv", mime='text/csv'
 )
-
-# ==========================================
-# EXPORT LAPORAN PPT
-# ==========================================
-st.sidebar.markdown("---")
-st.sidebar.header("📊 Export Laporan PPT")
-st.sidebar.caption(f"Periode laporan = rentang tanggal di atas ({start_date} s/d {end_date}). Semua SCO & semua KPI ikut dihitung.")
-
-_prev_auto = default_prev(Period(start_date, end_date))
-prev_range = None
-if st.sidebar.checkbox("Atur tanggal pembanding manual", value=False):
-    _pr = st.sidebar.date_input(
-        "📅 Rentang Pembanding",
-        value=(_to_date(_prev_auto.start), _to_date(_prev_auto.end)),
-        key="prev_range_ppt"
-    )
-    # FIX: parse aman
-    _rng_prev = _parse_date_range(_pr)
-    if _rng_prev is not None and len(_rng_prev) == 2:
-        prev_range = _rng_prev
-else:
-    st.sidebar.caption(f"Pembanding otomatis: {_to_date(_prev_auto.start)} s/d {_to_date(_prev_auto.end)}")
-
-_ppt_key = (str(start_date), str(end_date), str(prev_range))
-if st.sidebar.button("🛠️ Siapkan PPT"):
-    try:
-        with st.spinner("Menyusun PPT..."):
-            st.session_state["ppt_bytes"] = build_report_pptx(
-                df_active, start_date, end_date,
-                template_path=os.path.join(os.path.dirname(os.path.abspath(__file__)), "template_laporan.pptx"),
-                prev_range=prev_range,
-                target_df=load_target_df("dashboard_sco.db"),
-            )
-            st.session_state["ppt_key"] = _ppt_key
-    except Exception as e:
-        st.sidebar.error(f"Gagal bikin PPT: {e}")
-
-if st.session_state.get("ppt_key") == _ppt_key and "ppt_bytes" in st.session_state:
-    st.sidebar.download_button(
-        label="⬇️ Download Laporan PPT",
-        data=st.session_state["ppt_bytes"],
-        file_name=f"Laporan_Kinerja_KP_Grand_Taruma_{start_date}_{end_date}.pptx",
-        mime="application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    )
-
-with st.sidebar.expander("🔎 Cek mapping segmen (Cash / e-Payment / COD)"):
-    _m = (df_active['Date_Only'] >= start_date) & (df_active['Date_Only'] <= end_date)
-    st.dataframe(segment_mapping_preview(df_active[_m]), use_container_width=True)
 
 # ==========================================
 # TAMPILAN DASHBOARD (HERO HEADER)
@@ -910,7 +898,6 @@ with tab3:
         if df_rata2_active is None or df_rata2_active.empty:
             st.info("Data sheet 'Rata-Rata Hari Masuk' tidak ditemukan di file Cash ini.")
         else:
-            # FIX: defensive check Source_File
             if 'Source_File' in df_filtered.columns and 'Source_File' in df_rata2_active.columns:
                 active_sources = df_filtered['Source_File'].unique().tolist()
                 hari_masuk_filtered = df_rata2_active[df_rata2_active['Source_File'].isin(active_sources)].copy()
@@ -1259,7 +1246,6 @@ with tab7:
     st.markdown(f"<p style='color:#a8b2d1 !important;'>Menarik data {selected_kpi} dari seluruh file (tidak terpengaruh rentang tanggal di sidebar).</p>", unsafe_allow_html=True)
 
     if not df_kpi_only.empty:
-        # FIX: pakai .copy() biar gak mutate df_kpi_only dari luar
         df_tren = df_kpi_only.copy()
         df_tren['Sort_Bulan'] = df_tren['Date'].dt.strftime('%Y-%m')
         df_tren['Periode'] = df_tren['Date'].dt.strftime('%b %Y')
