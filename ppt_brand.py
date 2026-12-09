@@ -60,7 +60,7 @@ def add_rect(slide, left, top, width, height, fill_hex, line_hex=None):
         shape.line.fill.background()
     return shape
 
-def add_text(slide, left, top, width, height, text, size=12, bold=False, color=NAVY, align=PP_ALIGN.LEFT, anchor=MSO_ANCHOR.TOP):
+def add_text(slide, left, top, width, height, text, size=12, bold=False, color=NAVY, align=PP_ALIGN.LEFT, anchor=MSO_ANCHOR.TOP, italic=False):
     tb = slide.shapes.add_textbox(left, top, width, height)
     tf = tb.text_frame
     tf.word_wrap = True
@@ -71,6 +71,7 @@ def add_text(slide, left, top, width, height, text, size=12, bold=False, color=N
     for run in p.runs:
         run.font.size = Pt(size)
         run.font.bold = bold
+        run.font.italic = italic
         run.font.color.rgb = rgb(color)
         run.font.name = "Arial"
     return tb
