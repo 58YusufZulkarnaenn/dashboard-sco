@@ -7,3 +7,4 @@ geopy
 streamlit-lottie
 requests
 pydeck
+python-pptx
