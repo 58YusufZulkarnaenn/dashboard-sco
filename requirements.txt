@@ -8,3 +8,4 @@ streamlit-lottie
 requests
 pydeck
 python-pptx
+matplotlib
