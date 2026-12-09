@@ -17,7 +17,7 @@ from export_ppt import build_report_pptx, load_target_df, segment_mapping_previe
 st.set_page_config(page_title="Dashboard SCO", page_icon="📦", layout="wide")
 
 # ------------------------------------------
-# PALET WARNA BRAND (dipakai konsisten di semua chart)
+# PALET WARNA BRAND
 # ------------------------------------------
 BRAND_TEAL = "#64ffda"
 BRAND_TEAL_DARK = "#0f9b8e"
@@ -25,23 +25,15 @@ BRAND_GOLD = "#ffd166"
 BRAND_CYAN = "#00b4d8"
 BRAND_WHITE = "#ffffff"
 
-# Palet kategorikal (dipakai utk chart per-SCO, per-layanan, dll)
 BRAND_CATEGORICAL = [BRAND_TEAL, BRAND_GOLD, BRAND_CYAN, "#0096c7", "#48cae4", "#ffe066", "#80ffdb", "#ade8f4"]
-
-# Palet sequential/gradient (dipakai utk chart yang di-rank by value, ex: Top Customer)
 BRAND_SEQUENTIAL = ["#0f9b8e", "#14b8a6", "#2dd4bf", "#5eead4", "#99f6e4", "#64ffda"]
 BRAND_SEQUENTIAL_GOLD = ["#7a5c00", "#b8860b", "#daa520", "#e8b923", "#ffd166", "#ffe699"]
 
 def add_custom_css():
     st.markdown("""
     <style>
-    /* Injeksi Google Fonts (Plus Jakarta Sans) */
     @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
-    
-    html, body, [class*="css"] {
-        font-family: 'Plus Jakarta Sans', sans-serif !important;
-    }
-    
+    html, body, [class*="css"] { font-family: 'Plus Jakarta Sans', sans-serif !important; }
     [data-testid="stAppViewContainer"] {
         background: linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%);
         color: #ffffff;
@@ -49,18 +41,14 @@ def add_custom_css():
     [data-testid="stHeader"] { background: rgba(0,0,0,0); }
     [data-testid="stSidebar"] {
         background: rgba(15, 32, 39, 0.6) !important;
-        backdrop-filter: blur(15px);
-        -webkit-backdrop-filter: blur(15px);
+        backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px);
         border-right: 1px solid rgba(255, 255, 255, 0.1);
     }
     [data-testid="stMetric"] {
         background: rgba(255, 255, 255, 0.05);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        border-radius: 15px;
-        padding: 20px;
-        box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+        backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 15px;
+        padding: 20px; box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
         transition: transform 0.3s ease, box-shadow 0.3s ease, border 0.3s ease;
     }
     [data-testid="stMetric"]:hover {
@@ -70,7 +58,6 @@ def add_custom_css():
     }
     [data-testid="stMetricLabel"] { color: #a8b2d1 !important; font-weight: 600; font-size: 1.1rem; }
     [data-testid="stMetricValue"] { color: #64ffda !important; font-weight: 800; }
-    
     .stTabs [data-baseweb="tab-list"] {
         gap: 10px; background-color: rgba(255, 255, 255, 0.05);
         border-radius: 15px; padding: 10px; box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
@@ -85,30 +72,21 @@ def add_custom_css():
         border: 1px solid rgba(100, 255, 218, 0.3) !important; box-shadow: 0 0 15px rgba(100, 255, 218, 0.1);
     }
     h1, h2, h3, p, .stMarkdown { color: #ffffff !important; }
-    
     .insight-box {
         background: linear-gradient(90deg, rgba(100, 255, 218, 0.15) 0%, rgba(100, 255, 218, 0.0) 100%);
-        border-left: 5px solid #64ffda;
-        padding: 15px 20px;
-        border-radius: 5px 15px 15px 5px;
-        margin-bottom: 25px;
-        font-size: 1.1rem;
-        color: #e6f1ff;
+        border-left: 5px solid #64ffda; padding: 15px 20px;
+        border-radius: 5px 15px 15px 5px; margin-bottom: 25px;
+        font-size: 1.1rem; color: #e6f1ff;
         box-shadow: 0 4px 15px rgba(0,0,0,0.1);
         transition: box-shadow 0.3s ease;
     }
-    .insight-box:hover {
-        box-shadow: 0 4px 20px rgba(100, 255, 218, 0.25);
-    }
+    .insight-box:hover { box-shadow: 0 4px 20px rgba(100, 255, 218, 0.25); }
     .insight-box.insight-warning {
         background: linear-gradient(90deg, rgba(255, 209, 102, 0.15) 0%, rgba(255, 209, 102, 0.0) 100%);
         border-left: 5px solid #ffd166;
     }
-
-    /* ============ POLISH: Chart container hover glow ============ */
     [data-testid="stVegaLiteChart"], [data-testid="stArrowVegaLiteChart"] {
-        border-radius: 15px;
-        padding: 10px;
+        border-radius: 15px; padding: 10px;
         transition: box-shadow 0.35s ease, transform 0.25s ease, background 0.35s ease;
         border: 1px solid transparent;
     }
@@ -117,11 +95,8 @@ def add_custom_css():
         border: 1px solid rgba(100, 255, 218, 0.25);
         background: rgba(255, 255, 255, 0.02);
     }
-    
-    /* pydeck map container glow */
     [data-testid="stDeckGlJsonChart"] {
-        border-radius: 15px;
-        overflow: hidden;
+        border-radius: 15px; overflow: hidden;
         border: 1px solid rgba(255, 255, 255, 0.1);
         box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
         transition: box-shadow 0.35s ease, border 0.35s ease;
@@ -130,11 +105,8 @@ def add_custom_css():
         box-shadow: 0 12px 40px rgba(100, 255, 218, 0.2);
         border: 1px solid rgba(100, 255, 218, 0.3);
     }
-
-    /* ============ POLISH: Dataframe/table rounded corners ============ */
     [data-testid="stDataFrame"] {
-        border-radius: 15px;
-        overflow: hidden;
+        border-radius: 15px; overflow: hidden;
         border: 1px solid rgba(255, 255, 255, 0.1);
         box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.25);
         transition: box-shadow 0.3s ease, border 0.3s ease;
@@ -143,20 +115,13 @@ def add_custom_css():
         box-shadow: 0 10px 36px rgba(100, 255, 218, 0.15);
         border: 1px solid rgba(100, 255, 218, 0.25);
     }
-
-    /* ============ FOOTER ============ */
     .app-footer {
-        text-align: center;
-        color: #a8b2d1;
-        padding: 28px 0 10px 0;
-        font-size: 0.85rem;
-        opacity: 0.8;
-        border-top: 1px solid rgba(255,255,255,0.08);
+        text-align: center; color: #a8b2d1;
+        padding: 28px 0 10px 0; font-size: 0.85rem;
+        opacity: 0.8; border-top: 1px solid rgba(255,255,255,0.08);
         margin-top: 30px;
     }
     .app-footer b { color: #64ffda; }
-
-    /* ============ st.toast styling nudge ============ */
     [data-testid="stToast"] {
         background: rgba(15, 32, 39, 0.95) !important;
         border: 1px solid rgba(100, 255, 218, 0.3) !important;
@@ -173,17 +138,18 @@ add_custom_css()
 @st.cache_data
 def load_lottieurl(url: str):
     try:
-        r = requests.get(url)
-        if r.status_code != 200: return None
+        r = requests.get(url, timeout=5)  # FIX: tambahin timeout biar gak hang
+        if r.status_code != 200:
+            return None
         return r.json()
-    except:
+    except Exception:  # FIX: jangan bare except
         return None
 
 lottie_empty = load_lottieurl("https://lottie.host/8c0678a3-2c1b-4171-af63-1463132e01df/p3F2Q1MTh5.json")
 
 
 # ==========================================
-# 2. TEMA ALTAIR GLOBAL (SEAMLESS BACKGROUND)
+# 2. TEMA ALTAIR GLOBAL
 # ==========================================
 def altair_dark_theme():
     return {
@@ -191,16 +157,12 @@ def altair_dark_theme():
             "background": "transparent",
             "view": {"stroke": "transparent"},
             "axis": {
-                "labelColor": "#a8b2d1",
-                "titleColor": "#a8b2d1",
+                "labelColor": "#a8b2d1", "titleColor": "#a8b2d1",
                 "gridColor": "rgba(255,255,255,0.05)",
                 "domainColor": "rgba(255,255,255,0.1)",
                 "tickColor": "rgba(255,255,255,0.1)"
             },
-            "legend": {
-                "labelColor": "#a8b2d1",
-                "titleColor": "#a8b2d1"
-            },
+            "legend": {"labelColor": "#a8b2d1", "titleColor": "#a8b2d1"},
             "title": {"color": "#ffffff"},
             "range": {
                 "category": BRAND_CATEGORICAL,
@@ -209,15 +171,15 @@ def altair_dark_theme():
             }
         }
     }
+
 alt.themes.register("dark_custom", altair_dark_theme)
 alt.themes.enable("dark_custom")
 
-# ==========================================
-# NOTIFIKASI TOAST (Hanya muncul sekali saat web di-load)
-# ==========================================
+# Notifikasi welcome
 if 'welcome_toast' not in st.session_state:
     st.toast('🚀 Selamat datang di Dashboard KP Grand Taruma! Memuat data analitik...', icon='🔥')
     st.session_state['welcome_toast'] = True
+
 
 # ==========================================
 # FUNGSI KELOLA DATA & STANDARISASI
@@ -226,7 +188,6 @@ def clean_destination(dest, kpi_type):
     if pd.isna(dest) or str(dest).strip() == "-" or str(dest).strip() == "":
         return "-"
     dest_str = str(dest).strip().upper()
-    
     if kpi_type == "Cashless":
         code = dest_str[:3]
         mapping = {
@@ -239,89 +200,137 @@ def clean_destination(dest, kpi_type):
             'KDI': 'KENDARI', 'AMQ': 'AMBON', 'DJJ': 'JAYAPURA', 'TRK': 'TARAKAN'
         }
         return mapping.get(code, code)
-    else:
-        return dest_str.split(',')[0].strip()
+    return dest_str.split(',')[0].strip()
 
-# FIX 3: Tambahin parameter get_mtime buat memecahkan masalah cache yang nyangkut
+
+def _get_db_mtime(path="dashboard_sco.db"):
+    """Return mtime file DB buat cache invalidation. None kalau file gak ada."""
+    try:
+        return os.path.getmtime(path)
+    except OSError:
+        return None
+
+
+# FIX 3 (beneran): sekarang beneran pakai db_mtime sebagai cache key
 @st.cache_data
-def load_data_from_db():
-    conn = sqlite3.connect('dashboard_sco.db', check_same_thread=False)
-    
-    # Tarik transaksi utama
-    df_master = pd.read_sql_query("SELECT * FROM transaksi", conn)
-    if not df_master.empty:
-        df_master['Date'] = pd.to_datetime(df_master['Date'])
-        
-    # Tarik data hari kerja
+def load_data_from_db(db_mtime=None):
+    try:
+        conn = sqlite3.connect('dashboard_sco.db', check_same_thread=False)
+    except Exception:
+        return pd.DataFrame(), pd.DataFrame()
+
+    # Tabel utama
+    try:
+        df_master = pd.read_sql_query("SELECT * FROM transaksi", conn)
+        if not df_master.empty and 'Date' in df_master.columns:
+            df_master['Date'] = pd.to_datetime(df_master['Date'], errors='coerce')
+    except Exception:
+        df_master = pd.DataFrame()
+
+    # Tabel hari kerja
     try:
         df_rata2 = pd.read_sql_query("SELECT * FROM hari_kerja", conn)
-    except:
+    except Exception:
         df_rata2 = pd.DataFrame()
-        
+
     conn.close()
     return df_master, df_rata2
 
-# Panggil datanya 
-df_global, df_rata2_global = load_data_from_db()
 
 def format_rupiah(val):
     return f"Rp {val:,.0f}".replace(",", ".")
 
-# ------------------------------------------
-# POLISH: helper buat highlight baris juara (rank 1) di tabel ranking
-# ------------------------------------------
+
+def _to_date(x):
+    """Konversi datetime → date; kalau udah date, balikin apa adanya."""
+    if hasattr(x, "date") and callable(getattr(x, "date", None)):
+        try:
+            return x.date()
+        except (AttributeError, TypeError):
+            return x
+    return x
+
+
+def _parse_date_range(value):
+    """Normalisasi hasil st.date_input → tuple (start, end) atau None."""
+    if isinstance(value, (tuple, list)):
+        if len(value) == 2:
+            return (value[0], value[1])
+        if len(value) == 1:
+            return (value[0], value[0])
+        return None
+    # single date object
+    return (value, value)
+
+
 def style_top_row(df):
-    """Kasih highlight emas tipis di baris pertama (baris juara) sebuah tabel ranking."""
+    """Highlight baris juara (index pertama) dengan emas tipis."""
+    if df is None or df.empty:
+        return df
+
     def _highlight(row):
         if row.name == df.index[0]:
             return ['background-color: rgba(255, 209, 102, 0.18); font-weight: 700;'] * len(row)
         return [''] * len(row)
+
     return df.style.apply(_highlight, axis=1)
 
+
 # ==========================================
-# FITUR: ANALISA FAKTOR REVENUE (PERBANDINGAN 2 PERIODE)
+# FITUR: ANALISA FAKTOR REVENUE
 # ==========================================
 WARNA_TURUN = "#ff6b6b"
+
 
 def rupiah_selisih(val):
     tanda = "+" if val > 0.5 else "-" if val < -0.5 else ""
     return f"{tanda}{format_rupiah(abs(val))}"
+
 
 def teks_persen(lama, baru):
     if lama == 0:
         return "n/a"
     return f"{(baru - lama) / abs(lama) * 100:+.1f}%"
 
+
 def ringkas_periode(df):
     resi = len(df)
-    rev = float(df['Revenue'].sum())
+    rev = float(df['Revenue'].sum()) if 'Revenue' in df.columns else 0.0
     return {'resi': resi, 'rev': rev, 'avg': rev / resi if resi else 0}
 
+
 def banding_dimensi(df_a, df_b, kolom):
-    """Revenue & resi per item (SCO/Customer/dll) untuk periode A vs B."""
     def _agg(df, label):
-        kunci = df[kolom].fillna('-').astype(str).str.strip().replace({'': '-', '-': '(Tidak diisi)'})
-        return df.groupby(kunci)['Revenue'].agg(['sum', 'size']).rename(columns={'sum': f'Rev {label}', 'size': f'Resi {label}'})
+        kunci = (df[kolom].fillna('-').astype(str).str.strip()
+                 .replace({'': '-', '-': '(Tidak diisi)'}))
+        return (df.groupby(kunci)['Revenue']
+                .agg(['sum', 'size'])
+                .rename(columns={'sum': f'Rev {label}', 'size': f'Resi {label}'}))
     hasil = _agg(df_a, 'A').join(_agg(df_b, 'B'), how='outer').fillna(0)
     hasil['Selisih Rev'] = hasil['Rev B'] - hasil['Rev A']
     hasil['Selisih Resi'] = hasil['Resi B'] - hasil['Resi A']
     hasil.index.name = kolom
     return hasil.reset_index().sort_values('Selisih Rev')
 
+
 def tampil_dimensi(df_a, df_b, kolom, label):
     data = banding_dimensi(df_a, df_b, kolom)
 
     if kolom == 'Customer':
         def _status(r):
-            if r['Customer'] == '(Tidak diisi)': return '-'
-            if r['Resi A'] == 0: return '🆕 Baru di B'
-            if r['Resi B'] == 0: return '⚠️ Tidak order di B'
-            if r['Selisih Rev'] > 0: return '📈 Naik'
-            if r['Selisih Rev'] < 0: return '📉 Turun'
+            if r['Customer'] == '(Tidak diisi)':
+                return '-'
+            if r['Resi A'] == 0:
+                return '🆕 Baru di B'
+            if r['Resi B'] == 0:
+                return '⚠️ Tidak order di B'
+            if r['Selisih Rev'] > 0:
+                return '📈 Naik'
+            if r['Selisih Rev'] < 0:
+                return '📉 Turun'
             return 'Tetap'
         data['Status'] = data.apply(_status, axis=1)
 
-    # Grafik: 10 item dengan perubahan revenue paling besar
     top = data[data['Selisih Rev'] != 0]
     top = top.loc[top['Selisih Rev'].abs().sort_values(ascending=False).head(10).index]
     if top.empty:
@@ -344,18 +353,23 @@ def tampil_dimensi(df_a, df_b, kolom, label):
     st.caption("Tabel diurutkan dari penurunan terbesar ke kenaikan terbesar.")
     st.dataframe(tabel, use_container_width=True, hide_index=True)
 
+
 def render_analisa_faktor(df_sumber):
     st.header("🔍 Analisa Faktor Revenue SCO")
     st.markdown("<p style='color:#a8b2d1 !important;'>Bandingkan dua periode untuk gabungan semua KPI (Cash + Cashless). Halaman ini <b>tidak terpengaruh filter Sidebar</b>.</p>", unsafe_allow_html=True)
+
+    if df_sumber is None or df_sumber.empty:
+        st.info("Belum ada data.")
+        return
 
     df_all = df_sumber.dropna(subset=['Date', 'SCO']).copy()
     if df_all.empty:
         st.info("Belum ada data dengan Date dan SCO yang terisi.")
         return
+
     df_all['Date_Only'] = df_all['Date'].dt.date
     data_min, data_max = df_all['Date_Only'].min(), df_all['Date_Only'].max()
 
-    # Default: B = bulan terakhir di data, A = tanggal yang sama di bulan sebelumnya
     akhir = pd.Timestamp(data_max)
     awal_b = akhir.replace(day=1)
     awal_a = awal_b - pd.DateOffset(months=1)
@@ -368,18 +382,30 @@ def render_analisa_faktor(df_sumber):
     batas_max = max(data_max, def_b[1])
 
     f1, f2 = st.columns(2)
-    periode_a = f1.date_input("📅 Periode A (pembanding)", value=def_a, min_value=batas_min, max_value=batas_max, key="faktor_periode_a")
-    periode_b = f2.date_input("📅 Periode B (yang dianalisa)", value=def_b, min_value=batas_min, max_value=batas_max, key="faktor_periode_b")
-    pilih_sco = st.multiselect("👨‍💼 Filter SCO (kosongkan = semua)", options=sorted(df_all['SCO'].astype(str).unique()), key="faktor_sco")
+    periode_a = f1.date_input(
+        "📅 Periode A (pembanding)", value=def_a,
+        min_value=batas_min, max_value=batas_max, key="faktor_periode_a"
+    )
+    periode_b = f2.date_input(
+        "📅 Periode B (yang dianalisa)", value=def_b,
+        min_value=batas_min, max_value=batas_max, key="faktor_periode_b"
+    )
+    pilih_sco = st.multiselect(
+        "👨‍💼 Filter SCO (kosongkan = semua)",
+        options=sorted(df_all['SCO'].astype(str).unique()), key="faktor_sco"
+    )
 
-    if len(periode_a) != 2 or len(periode_b) != 2:
+    # FIX: pakai _parse_date_range, jangan len() langsung
+    rng_a = _parse_date_range(periode_a)
+    rng_b = _parse_date_range(periode_b)
+    if rng_a is None or rng_b is None or len(rng_a) != 2 or len(rng_b) != 2:
         st.info("Pilih tanggal awal **dan** tanggal akhir untuk kedua periode. Untuk 1 hari saja, klik tanggal yang sama dua kali.")
         return
 
     if pilih_sco:
         df_all = df_all[df_all['SCO'].astype(str).isin(pilih_sco)]
 
-    (a1, a2), (b1, b2) = periode_a, periode_b
+    (a1, a2), (b1, b2) = rng_a, rng_b
     df_a = df_all[(df_all['Date_Only'] >= a1) & (df_all['Date_Only'] <= a2)]
     df_b = df_all[(df_all['Date_Only'] >= b1) & (df_all['Date_Only'] <= b2)]
     st.caption(f"A: {a1:%d-%m-%Y} s/d {a2:%d-%m-%Y}  |  B: {b1:%d-%m-%Y} s/d {b2:%d-%m-%Y}")
@@ -388,9 +414,8 @@ def render_analisa_faktor(df_sumber):
         st.warning("⚠️ Tidak ada data di kedua periode.")
         return
 
-    # ---------- Peringatan kualitas perbandingan ----------
     hari_a, hari_b = (a2 - a1).days + 1, (b2 - b1).days + 1
-    kpi_data = df_sumber['KPI'].dropna().unique().tolist()
+    kpi_data = df_sumber['KPI'].dropna().unique().tolist() if 'KPI' in df_sumber.columns else []
     daftar_kpi = ['Cash', 'Cashless'] + sorted(k for k in kpi_data if k not in ('Cash', 'Cashless'))
 
     if a1 <= b2 and b1 <= a2:
@@ -399,21 +424,27 @@ def render_analisa_faktor(df_sumber):
         st.warning(f"⚠️ Panjang periode beda (A = {hari_a} hari, B = {hari_b} hari). Cek juga rata-rata per hari di bawah.")
     for kpi in daftar_kpi:
         for nama, df_p in (('A', df_a), ('B', df_b)):
+            if 'KPI' not in df_p.columns:
+                continue
             if not (df_p['KPI'] == kpi).any():
                 st.warning(f"⚠️ Tidak ada data **{kpi}** di Periode {nama} (sesuai filter). Pastikan datanya memang kosong, bukan belum di-upload.")
-    terakhir = df_sumber.dropna(subset=['Date']).groupby('KPI')['Date'].max()
-    st.caption("🗓️ Tanggal data terakhir di database: " + " · ".join(f"{k}: {v:%d-%m-%Y}" for k, v in terakhir.items()))
+    if 'Date' in df_sumber.columns and 'KPI' in df_sumber.columns:
+        terakhir = df_sumber.dropna(subset=['Date']).groupby('KPI')['Date'].max()
+        st.caption("🗓️ Tanggal data terakhir di database: " + " · ".join(f"{k}: {v:%d-%m-%Y}" for k, v in terakhir.items()))
 
-    # ---------- Ringkasan Cash vs Cashless ----------
     tot_a, tot_b = ringkas_periode(df_a), ringkas_periode(df_b)
-    per_kpi = {k: (ringkas_periode(df_a[df_a['KPI'] == k]), ringkas_periode(df_b[df_b['KPI'] == k])) for k in daftar_kpi}
+    per_kpi = {k: (ringkas_periode(df_a[df_a['KPI'] == k]) if 'KPI' in df_a.columns else {'resi': 0, 'rev': 0, 'avg': 0},
+                  ringkas_periode(df_b[df_b['KPI'] == k]) if 'KPI' in df_b.columns else {'resi': 0, 'rev': 0, 'avg': 0})
+               for k in daftar_kpi}
     baris = list(per_kpi.items()) + [('Total', (tot_a, tot_b))]
 
     st.subheader("💰 Ringkasan Periode B (dibanding A)")
     for nama, (a, b) in baris:
         k1, k2 = st.columns(2)
-        k1.metric(f"💰 REVENUE {nama.upper()}", format_rupiah(b['rev']), delta=f"{rupiah_selisih(b['rev'] - a['rev'])} ({teks_persen(a['rev'], b['rev'])})")
-        k2.metric(f"📦 RESI {nama.upper()}", f"{b['resi']:,}".replace(",", ".") + " Resi", delta=f"{b['resi'] - a['resi']:+} resi ({teks_persen(a['resi'], b['resi'])})")
+        k1.metric(f"💰 REVENUE {nama.upper()}", format_rupiah(b['rev']),
+                  delta=f"{rupiah_selisih(b['rev'] - a['rev'])} ({teks_persen(a['rev'], b['rev'])})")
+        k2.metric(f"📦 RESI {nama.upper()}", f"{b['resi']:,}".replace(",", ".") + " Resi",
+                  delta=f"{b['resi'] - a['resi']:+} resi ({teks_persen(a['resi'], b['resi'])})")
 
     tabel_ringkas = pd.DataFrame([{
         'KPI': nama,
@@ -432,7 +463,6 @@ def render_analisa_faktor(df_sumber):
     h2.metric("RESI / HARI", f"{cph_b:,.1f}", delta=f"{cph_b - cph_a:+.1f} ({teks_persen(cph_a, cph_b)})")
     st.caption(f"Hari yang ada transaksinya: A = {df_a['Date_Only'].nunique()} dari {hari_a} hari, B = {df_b['Date_Only'].nunique()} dari {hari_b} hari.")
 
-    # ---------- Dekomposisi: jumlah resi vs nilai per resi ----------
     st.markdown("---")
     st.subheader("🧮 Kenapa Revenue Berubah?")
     selisih = tot_b['rev'] - tot_a['rev']
@@ -463,7 +493,6 @@ def render_analisa_faktor(df_sumber):
     else:
         st.info("Pemecahan faktor butuh transaksi di kedua periode.")
 
-    # ---------- Kesimpulan otomatis ----------
     poin = []
     if abs(selisih) < 0.5:
         poin.append(f"Total revenue <b>tetap</b> di {format_rupiah(tot_b['rev'])}.")
@@ -486,11 +515,14 @@ def render_analisa_faktor(df_sumber):
     if abs(selisih) >= 0.5:
         turun = selisih < 0
         kata = "penurunan" if turun else "kenaikan"
-        for kolom, label in [('KPI', 'KPI'), ('SCO', 'SCO'), ('Customer', 'Customer'), ('Service', 'Layanan'), ('Destination', 'Destinasi'), ('Payment_Method', 'Metode bayar')]:
+        for kolom, label in [('KPI', 'KPI'), ('SCO', 'SCO'), ('Customer', 'Customer'),
+                             ('Service', 'Layanan'), ('Destination', 'Destinasi'),
+                             ('Payment_Method', 'Metode bayar')]:
             if kolom not in df_all.columns:
                 continue
             data = banding_dimensi(df_a, df_b, kolom)
-            data = data[(data[kolom] != '(Tidak diisi)') & ((data['Selisih Rev'] < 0) if turun else (data['Selisih Rev'] > 0))]
+            data = data[(data[kolom] != '(Tidak diisi)') &
+                        ((data['Selisih Rev'] < 0) if turun else (data['Selisih Rev'] > 0))]
             if data.empty:
                 continue
             juara = data.iloc[0] if turun else data.iloc[-1]
@@ -501,58 +533,69 @@ def render_analisa_faktor(df_sumber):
     st.markdown(f'<div class="{kelas}"><b>💡 Kesimpulan Otomatis</b><ul>{isi}</ul></div>', unsafe_allow_html=True)
     st.caption("Ini menunjukkan bagian data yang menyumbang perubahan, bukan bukti sebab-akibat. Alasan di baliknya tetap perlu dicek di lapangan.")
 
-    # ---------- Rincian penyumbang ----------
     st.markdown("---")
     st.subheader("🔬 Rincian Penyumbang Selisih")
-    dimensi = [(k, l) for k, l in [('KPI', 'KPI'), ('SCO', 'SCO'), ('Customer', 'Customer'), ('Service', 'Layanan'), ('Destination', 'Destinasi'), ('Payment_Method', 'Metode Bayar')] if k in df_all.columns]
+    dimensi = [(k, l) for k, l in [
+        ('KPI', 'KPI'), ('SCO', 'SCO'), ('Customer', 'Customer'),
+        ('Service', 'Layanan'), ('Destination', 'Destinasi'), ('Payment_Method', 'Metode Bayar')
+    ] if k in df_all.columns]
+
+    if not dimensi:  # FIX: jaga-jaga kalau kosong
+        st.info("Tidak ada kolom dimensi yang tersedia untuk dirinci.")
+        return
+
     for sub_tab, (kolom, label) in zip(st.tabs([l for _, l in dimensi]), dimensi):
         with sub_tab:
             tampil_dimensi(df_a, df_b, kolom, label)
 
+
 # ==========================================
-# SIDEBAR KIRI: SISTEM HYBRID & GAMBAR
+# SIDEBAR KIRI
 # ==========================================
 with st.sidebar:
     st.image("https://cdn-icons-png.flaticon.com/512/3063/3063822.png", width=100)
 
-# Panggil data dari SQL
-df_global, df_rata2_active = load_data_from_db()
+# Load data (dengan mtime supaya cache auto-invalidate kalau DB berubah)
+df_global, df_rata2_active = load_data_from_db(_get_db_mtime())
 
-if df_global.empty:
-    st.error("⚠️ Data Master kosong. Pastikan file dashboard_sco.db sudah di-upload ke GitHub.")
+if df_global is None or df_global.empty:
+    st.error("⚠️ Data Master kosong. Pastikan file dashboard_sco.db sudah di-upload ke GitHub dan punya tabel `transaksi`.")
     st.stop()
 
 st.sidebar.markdown("---")
 st.sidebar.header("🔍 Filter Analytics")
 
-# Ambil list KPI otomatis dari database
 available_kpis = df_global['KPI'].unique().tolist()
 selected_kpi = st.sidebar.selectbox("📊 Pilih Pilar KPI:", options=available_kpis)
 
-# Filter global berdasarkan KPI
-df_active = df_global.dropna(subset=['Date', 'SCO'])
+df_active = df_global.dropna(subset=['Date', 'SCO']).copy()  # FIX: .copy() biar aman
 df_active['Date_Only'] = df_active['Date'].dt.date
-df_kpi_only = df_active[df_active['KPI'] == selected_kpi]
+df_kpi_only = df_active[df_active['KPI'] == selected_kpi].copy()  # FIX: .copy()
 
 if df_kpi_only.empty:
     st.warning(f"Data untuk KPI {selected_kpi} kosong.")
     st.stop()
 
-# Rentang Tanggal
 min_date = df_kpi_only['Date_Only'].min()
 max_date = df_kpi_only['Date_Only'].max()
-date_range = st.sidebar.date_input("📅 Rentang Tanggal", value=(min_date, max_date), min_value=min_date, max_value=max_date)
+date_range = st.sidebar.date_input(
+    "📅 Rentang Tanggal", value=(min_date, max_date),
+    min_value=min_date, max_value=max_date
+)
 
-if len(date_range) == 2:
-    start_date, end_date = date_range
+# FIX: parse aman — jangan len() langsung
+_rng_main = _parse_date_range(date_range)
+if _rng_main is None:
+    start_date = end_date = min_date
 else:
-    start_date = end_date = date_range[0]
-    
-# Filter SCO
-list_sco = df_kpi_only['SCO'].dropna().unique().tolist()
-selected_sco = st.sidebar.multiselect("👨‍💼 Pilih SCO (Bisa >1):", options=list_sco, default=[], help="Kosongkan buat nampilin semua")
+    start_date, end_date = _rng_main
 
-# Eksekusi Filter
+list_sco = df_kpi_only['SCO'].dropna().unique().tolist()
+selected_sco = st.sidebar.multiselect(
+    "👨‍💼 Pilih SCO (Bisa >1):", options=list_sco, default=[],
+    help="Kosongkan buat nampilin semua"
+)
+
 mask_date = (df_kpi_only['Date_Only'] >= start_date) & (df_kpi_only['Date_Only'] <= end_date)
 df_filtered = df_kpi_only[mask_date].copy()
 
@@ -562,7 +605,10 @@ if selected_sco:
 st.sidebar.markdown("---")
 st.sidebar.header("📥 Export Data")
 csv_data = df_filtered.to_csv(index=False).encode('utf-8')
-st.sidebar.download_button(label=f"Download Rekap {selected_kpi} (CSV)", data=csv_data, file_name=f"Data_Export_{selected_kpi}.csv", mime='text/csv')
+st.sidebar.download_button(
+    label=f"Download Rekap {selected_kpi} (CSV)",
+    data=csv_data, file_name=f"Data_Export_{selected_kpi}.csv", mime='text/csv'
+)
 
 # ==========================================
 # EXPORT LAPORAN PPT
@@ -574,13 +620,17 @@ st.sidebar.caption(f"Periode laporan = rentang tanggal di atas ({start_date} s/d
 _prev_auto = default_prev(Period(start_date, end_date))
 prev_range = None
 if st.sidebar.checkbox("Atur tanggal pembanding manual", value=False):
-    _pr = st.sidebar.date_input("📅 Rentang Pembanding",
-                                value=(_prev_auto.start.date(), _prev_auto.end.date()),
-                                key="prev_range_ppt")
-    if len(_pr) == 2:
-        prev_range = _pr
+    _pr = st.sidebar.date_input(
+        "📅 Rentang Pembanding",
+        value=(_to_date(_prev_auto.start), _to_date(_prev_auto.end)),
+        key="prev_range_ppt"
+    )
+    # FIX: parse aman
+    _rng_prev = _parse_date_range(_pr)
+    if _rng_prev is not None and len(_rng_prev) == 2:
+        prev_range = _rng_prev
 else:
-    st.sidebar.caption(f"Pembanding otomatis: {_prev_auto.start.date()} s/d {_prev_auto.end.date()}")
+    st.sidebar.caption(f"Pembanding otomatis: {_to_date(_prev_auto.start)} s/d {_to_date(_prev_auto.end)}")
 
 _ppt_key = (str(start_date), str(end_date), str(prev_range))
 if st.sidebar.button("🛠️ Siapkan PPT"):
@@ -607,12 +657,10 @@ if st.session_state.get("ppt_key") == _ppt_key and "ppt_bytes" in st.session_sta
 with st.sidebar.expander("🔎 Cek mapping segmen (Cash / e-Payment / COD)"):
     _m = (df_active['Date_Only'] >= start_date) & (df_active['Date_Only'] <= end_date)
     st.dataframe(segment_mapping_preview(df_active[_m]), use_container_width=True)
- 
 
 # ==========================================
-# TAMPILAN DASHBOARD (HERO HEADER BANNER)
+# TAMPILAN DASHBOARD (HERO HEADER)
 # ==========================================
-# FIX 5: background-position diubah ke center 20% biar muka & seragam orangnya masuk frame.
 st.markdown(f"""
 <div style="
     position: relative;
@@ -620,7 +668,7 @@ st.markdown(f"""
     padding: 110px 32px;
     border-radius: 20px;
     margin-bottom: 25px;
-    background: linear-gradient(90deg, rgba(15, 32, 39, 0.75) 0%, rgba(15, 32, 39, 0.3) 50%, rgba(15, 32, 39, 0.0) 100%), 
+    background: linear-gradient(90deg, rgba(15, 32, 39, 0.75) 0%, rgba(15, 32, 39, 0.3) 50%, rgba(15, 32, 39, 0.0) 100%),
                 url('data:image/jpeg;base64,{HEADER_PHOTO_B64}');
     background-size: cover;
     background-position: center 80%;
@@ -644,17 +692,18 @@ st.markdown(f"""
 st.markdown("---")
 
 if df_filtered.empty:
-    if lottie_empty: st_lottie(lottie_empty, height=250, key="empty_filtered")
+    if lottie_empty:
+        st_lottie(lottie_empty, height=250, key="empty_filtered")
     st.warning("⚠️ Data kosong pada rentang waktu atau SCO yang dipilih.")
     st.markdown("---")
-    render_analisa_faktor(df_global)  # tetap bisa dipakai walau filter sidebar kosong
+    render_analisa_faktor(df_global)
     st.stop()
 
 tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
-    "📈 Dashboard Utama", 
-    "🏆 Top Customer", 
-    f"👨‍💼 Kinerja SCO", 
-    "⏰ Pola Waktu", 
+    "📈 Dashboard Utama",
+    "🏆 Top Customer",
+    f"👨‍💼 Kinerja SCO",
+    "⏰ Pola Waktu",
     "💳 Metode Pembayaran & Layanan",
     "📍 Pemetaan Destinasi",
     f"🚀 Tren {selected_kpi}",
@@ -668,15 +717,14 @@ tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
 with tab1:
     total_resi = len(df_filtered)
     total_rev = df_filtered['Revenue'].sum()
-    total_berat = df_filtered['Weight'].sum()
+    total_berat = df_filtered['Weight'].sum() if 'Weight' in df_filtered.columns else 0
     rata_transaksi = total_rev / total_resi if total_resi > 0 else 0
-    
+
     rekap_user = df_filtered.groupby('SCO')['Revenue'].sum().sort_values(ascending=False)
     best_user = rekap_user.index[0] if not rekap_user.empty else "-"
     best_user_rev = rekap_user.iloc[0] if not rekap_user.empty else 0
-    
+
     sco_aktif = df_filtered['SCO'].nunique()
-    # Tie-breaker: kalau jumlah resi sama, yang revenue-nya lebih tinggi menang
     resi_per_sco = (df_filtered.groupby('SCO').agg(Resi=('Revenue', 'size'), Rev=('Revenue', 'sum'))
                     .sort_values(['Resi', 'Rev'], ascending=False)['Resi'])
     best_resi_user = resi_per_sco.index[0] if not resi_per_sco.empty else "-"
@@ -684,28 +732,23 @@ with tab1:
     best_user_resi = int((df_filtered['SCO'] == best_user).sum()) if best_user != "-" else 0
     srv_top = df_filtered['Service'].mode()[0] if not df_filtered['Service'].empty else "-"
     pay_top = df_filtered['Payment_Method'].mode()[0] if not df_filtered['Payment_Method'].empty else "-"
-    
+
     share_best = (best_user_rev / total_rev * 100) if total_rev > 0 else 0
-    if share_best >= 40:
-        insight_icon = "🔥"
-        insight_class = "insight-box"
-    else:
-        insight_icon = "💡"
-        insight_class = "insight-box"
+    insight_icon = "🔥" if share_best >= 40 else "💡"
 
     st.markdown(f"""
-    <div class="{insight_class}">
-        <b>{insight_icon} Automated Insight:</b> Berdasarkan periode yang dipilih, <b>{best_user}</b> memimpin kontribusi SCO dengan revenue <b>{format_rupiah(best_user_rev)}</b>. 
-        Secara keseluruhan, layanan <b>{srv_top}</b> paling sering diandalkan oleh pelanggan.
+    <div class="insight-box">
+        <b>{insight_icon} Automated Insight:</b> Berdasarkan periode yang dipilih, <b>{html.escape(str(best_user))}</b> memimpin kontribusi SCO dengan revenue <b>{format_rupiah(best_user_rev)}</b>.
+        Secara keseluruhan, layanan <b>{html.escape(str(srv_top))}</b> paling sering diandalkan oleh pelanggan.
     </div>
     """, unsafe_allow_html=True)
 
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("📦 TOTAL TRANSAKSI", f"{total_resi} Resi")
-    c2.metric("💰 TOTAL REVENUE", format_rupiah(total_rev), delta="Target On Track")
+    c2.metric("💰 TOTAL REVENUE", format_rupiah(total_rev))
     c3.metric("📈 RATA-RATA / TRANSAKSI", format_rupiah(rata_transaksi))
     c4.metric("⚖️ TOTAL BERAT", f"{total_berat:,.1f} Kg")
-    
+
     st.markdown("<br>", unsafe_allow_html=True)
     c5, c6, c7, c8 = st.columns(4)
     c5.metric("🏆 BEST SCO (REVENUE)", f"{best_user}", delta=f"{best_user_resi} Resi Dikelola")
@@ -728,40 +771,58 @@ with tab1:
     kiri, kanan = st.columns(2)
     with kiri:
         st.subheader(f"📈 Tren Harian ({selected_kpi})")
-        harian = df_filtered.groupby('Date_Only', as_index=False).size().rename(columns={'size':'Transaksi'})
+        harian = df_filtered.groupby('Date_Only', as_index=False).size().rename(columns={'size': 'Transaksi'})
         chart_tren = alt.Chart(harian).mark_line(point=True, color=BRAND_TEAL, strokeWidth=3).encode(
-            x=alt.X('Date_Only:T', title='Tanggal'), y=alt.Y('Transaksi:Q', title='Jumlah Resi'), tooltip=['Date_Only', 'Transaksi']
+            x=alt.X('Date_Only:T', title='Tanggal'), y=alt.Y('Transaksi:Q', title='Jumlah Resi'),
+            tooltip=['Date_Only', 'Transaksi']
         ).properties(height=300)
         st.altair_chart(chart_tren, use_container_width=True)
-        
+
     with kanan:
         st.subheader("🏅 Ranking Revenue SCO")
-        rekap_user_df = df_filtered.groupby('SCO', as_index=False).agg({'Revenue':'sum'}).rename(columns={'Revenue':'Pendapatan'}).sort_values(by='Pendapatan', ascending=False)
+        rekap_user_df = (df_filtered.groupby('SCO', as_index=False).agg({'Revenue': 'sum'})
+                         .rename(columns={'Revenue': 'Pendapatan'})
+                         .sort_values(by='Pendapatan', ascending=False))
         chart_sco = alt.Chart(rekap_user_df).mark_bar(cornerRadiusTopLeft=5, cornerRadiusTopRight=5).encode(
-            x=alt.X('SCO:N', sort='-y', title='Nama SCO'), y=alt.Y('Pendapatan:Q', title='Total Revenue (Rp)'),
-            color=alt.Color('SCO:N', scale=alt.Scale(range=BRAND_CATEGORICAL), legend=None), tooltip=['SCO', 'Pendapatan']
+            x=alt.X('SCO:N', sort='-y', title='Nama SCO'),
+            y=alt.Y('Pendapatan:Q', title='Total Revenue (Rp)'),
+            color=alt.Color('SCO:N', scale=alt.Scale(range=BRAND_CATEGORICAL), legend=None),
+            tooltip=['SCO', 'Pendapatan']
         ).properties(height=300)
         st.altair_chart(chart_sco, use_container_width=True)
-        
+
     st.markdown("---")
     bawah1, bawah2 = st.columns(2)
     with bawah1:
-        st.subheader(f"💵 Rata-Rata Revenue per Resi (Harian)")
-        rata_harian = df_filtered.groupby('Date_Only', as_index=False).agg(Total_Rev=('Revenue', 'sum'), Total_Resi=('Revenue', 'count'))
+        st.subheader("💵 Rata-Rata Revenue per Resi (Harian)")
+        rata_harian = df_filtered.groupby('Date_Only', as_index=False).agg(
+            Total_Rev=('Revenue', 'sum'), Total_Resi=('Revenue', 'count'))
         rata_harian['Rata-Rata'] = rata_harian['Total_Rev'] / rata_harian['Total_Resi']
         chart_avg = alt.Chart(rata_harian).mark_area(
             opacity=0.3,
-            color=alt.Gradient(gradient='linear', stops=[alt.GradientStop(color=BRAND_TEAL, offset=0), alt.GradientStop(color='rgba(0,0,0,0)', offset=1)], x1=1, x2=1, y1=1, y2=0)
+            color=alt.Gradient(
+                gradient='linear',
+                stops=[alt.GradientStop(color=BRAND_TEAL, offset=0),
+                       alt.GradientStop(color='rgba(0,0,0,0)', offset=1)],
+                x1=1, x2=1, y1=1, y2=0
+            )
         ).encode(
-            x=alt.X('Date_Only:T', title='Tanggal'), y=alt.Y('Rata-Rata:Q', title='Rata-Rata Revenue (Rp)'), tooltip=['Date_Only', 'Rata-Rata']
+            x=alt.X('Date_Only:T', title='Tanggal'),
+            y=alt.Y('Rata-Rata:Q', title='Rata-Rata Revenue (Rp)'),
+            tooltip=['Date_Only', 'Rata-Rata']
         )
         line_avg = alt.Chart(rata_harian).mark_line(color=BRAND_TEAL, strokeWidth=3).encode(x='Date_Only:T', y='Rata-Rata:Q')
         st.altair_chart((chart_avg + line_avg).properties(height=300), use_container_width=True)
 
     with bawah2:
         st.subheader("📦 Top 5 Destinasi Pengiriman")
-        dest_df_quick = df_filtered[df_filtered['Destination'] != '-'].groupby('Destination', as_index=False).size().rename(columns={'size':'Total Resi'}).sort_values('Total Resi', ascending=False).head(5)
-        chart_dest_quick = alt.Chart(dest_df_quick).mark_bar(cornerRadiusTopRight=5, cornerRadiusBottomRight=5, color=BRAND_CYAN).encode(
+        dest_df_quick = (df_filtered[df_filtered['Destination'] != '-']
+                         .groupby('Destination', as_index=False).size()
+                         .rename(columns={'size': 'Total Resi'})
+                         .sort_values('Total Resi', ascending=False).head(5))
+        chart_dest_quick = alt.Chart(dest_df_quick).mark_bar(
+            cornerRadiusTopRight=5, cornerRadiusBottomRight=5, color=BRAND_CYAN
+        ).encode(
             x=alt.X('Total Resi:Q', title='Jumlah Transaksi'),
             y=alt.Y('Destination:N', sort='-x', title='Daerah Tujuan'),
             tooltip=['Destination', 'Total Resi']
@@ -787,7 +848,7 @@ with tab2:
         if share_top1 >= 30:
             st.markdown(f"""
             <div class="insight-box insight-warning">
-                <b>⚠️ Automated Insight:</b> Dari <b>{n_unique_cust} customer unik</b>, <b>{top1_cust}</b> menyumbang <b>{share_top1:,.1f}%</b>
+                <b>⚠️ Automated Insight:</b> Dari <b>{n_unique_cust} customer unik</b>, <b>{html.escape(str(top1_cust))}</b> menyumbang <b>{share_top1:,.1f}%</b>
                 dari total revenue customer (<b>{format_rupiah(top1_cust_rev)}</b>). Konsentrasi sebesar ini berarti revenue cukup bergantung
                 pada satu customer besar — perlu strategi retensi khusus supaya order-nya gak hilang.
             </div>
@@ -795,7 +856,7 @@ with tab2:
         else:
             st.markdown(f"""
             <div class="insight-box">
-                <b>💡 Automated Insight:</b> Dari <b>{n_unique_cust} customer unik</b>, customer teratas <b>{top1_cust}</b> berkontribusi
+                <b>💡 Automated Insight:</b> Dari <b>{n_unique_cust} customer unik</b>, customer teratas <b>{html.escape(str(top1_cust))}</b> berkontribusi
                 <b>{share_top1:,.1f}%</b> dari total revenue customer (<b>{format_rupiah(top1_cust_rev)}</b>). Distribusi revenue relatif
                 merata, tidak bergantung pada satu customer saja.
             </div>
@@ -804,13 +865,18 @@ with tab2:
         col_rev, col_con = st.columns(2)
         with col_rev:
             st.subheader("🥇 Top 10 Customer (By Revenue)")
-            top_rev = df_cust.groupby('Customer', as_index=False).agg({'Revenue':'sum', 'SCO':'count'}).rename(columns={'Revenue':'Total Belanja', 'SCO':'Total Resi'}).sort_values(by='Total Belanja', ascending=False).head(10)
+            top_rev = (df_cust.groupby('Customer', as_index=False)
+                       .agg({'Revenue': 'sum', 'SCO': 'count'})
+                       .rename(columns={'Revenue': 'Total Belanja', 'SCO': 'Total Resi'})
+                       .sort_values(by='Total Belanja', ascending=False).head(10))
             chart_rev = alt.Chart(top_rev).mark_bar(cornerRadiusTopRight=5, cornerRadiusBottomRight=5).encode(
-                x=alt.X('Total Belanja:Q', title='Total Revenue (Rp)'), y=alt.Y('Customer:N', sort='-x', title='Customer'),
-                color=alt.Color('Total Belanja:Q', scale=alt.Scale(range=BRAND_SEQUENTIAL), legend=None), tooltip=['Customer', 'Total Belanja', 'Total Resi']
+                x=alt.X('Total Belanja:Q', title='Total Revenue (Rp)'),
+                y=alt.Y('Customer:N', sort='-x', title='Customer'),
+                color=alt.Color('Total Belanja:Q', scale=alt.Scale(range=BRAND_SEQUENTIAL), legend=None),
+                tooltip=['Customer', 'Total Belanja', 'Total Resi']
             ).properties(height=400)
             st.altair_chart(chart_rev, use_container_width=True)
-            
+
             top_rev_tabel = top_rev.copy()
             top_rev_tabel['Total Belanja'] = top_rev_tabel['Total Belanja'].apply(format_rupiah)
             top_rev_tabel.index = range(1, len(top_rev_tabel) + 1)
@@ -818,13 +884,18 @@ with tab2:
 
         with col_con:
             st.subheader("🔢 Top 10 Customer (By Connote)")
-            top_con = df_cust.groupby('Customer', as_index=False).agg({'SCO':'count', 'Revenue':'sum'}).rename(columns={'SCO':'Total Resi', 'Revenue':'Total Belanja'}).sort_values(by='Total Resi', ascending=False).head(10)
+            top_con = (df_cust.groupby('Customer', as_index=False)
+                       .agg({'SCO': 'count', 'Revenue': 'sum'})
+                       .rename(columns={'SCO': 'Total Resi', 'Revenue': 'Total Belanja'})
+                       .sort_values('Total Resi', ascending=False).head(10))
             chart_con = alt.Chart(top_con).mark_bar(cornerRadiusTopRight=5, cornerRadiusBottomRight=5).encode(
-                x=alt.X('Total Resi:Q', title='Total Transaksi (Resi)'), y=alt.Y('Customer:N', sort='-x', title='Customer'),
-                color=alt.Color('Total Resi:Q', scale=alt.Scale(range=BRAND_SEQUENTIAL_GOLD), legend=None), tooltip=['Customer', 'Total Resi', 'Total Belanja']
+                x=alt.X('Total Resi:Q', title='Total Transaksi (Resi)'),
+                y=alt.Y('Customer:N', sort='-x', title='Customer'),
+                color=alt.Color('Total Resi:Q', scale=alt.Scale(range=BRAND_SEQUENTIAL_GOLD), legend=None),
+                tooltip=['Customer', 'Total Resi', 'Total Belanja']
             ).properties(height=400)
             st.altair_chart(chart_con, use_container_width=True)
-            
+
             top_con_tabel = top_con.copy()
             top_con_tabel['Total Belanja'] = top_con_tabel['Total Belanja'].apply(format_rupiah)
             top_con_tabel.index = range(1, len(top_con_tabel) + 1)
@@ -836,15 +907,19 @@ with tab2:
 with tab3:
     if selected_kpi == "Cash":
         st.header("👨‍💼 Rata-Rata Hari Masuk & Produktivitas SCO")
-        if df_rata2_active.empty:
+        if df_rata2_active is None or df_rata2_active.empty:
             st.info("Data sheet 'Rata-Rata Hari Masuk' tidak ditemukan di file Cash ini.")
         else:
-            # FIX 1: Filter sheet Hari Masuk berdasarkan file sumber (Source_File) yang lagi aktif dilihat di Date Filter
-            active_sources = df_filtered['Source_File'].unique().tolist()
-            hari_masuk_filtered = df_rata2_active[df_rata2_active['Source_File'].isin(active_sources)].copy()
-            
+            # FIX: defensive check Source_File
+            if 'Source_File' in df_filtered.columns and 'Source_File' in df_rata2_active.columns:
+                active_sources = df_filtered['Source_File'].unique().tolist()
+                hari_masuk_filtered = df_rata2_active[df_rata2_active['Source_File'].isin(active_sources)].copy()
+            else:
+                hari_masuk_filtered = df_rata2_active.copy()
+
             if 'Hari_Masuk' in hari_masuk_filtered.columns:
-                hari_masuk_filtered['Hari_Masuk'] = pd.to_numeric(hari_masuk_filtered['Hari_Masuk'], errors='coerce').fillna(0)
+                hari_masuk_filtered['Hari_Masuk'] = pd.to_numeric(
+                    hari_masuk_filtered['Hari_Masuk'], errors='coerce').fillna(0)
                 hari_masuk_df = hari_masuk_filtered.groupby('User id', as_index=False).agg({'Hari_Masuk': 'sum'})
             else:
                 hari_masuk_df = pd.DataFrame(columns=['User id', 'Hari_Masuk'])
@@ -857,38 +932,52 @@ with tab3:
             df_r_clean = pd.merge(df_r_clean, hari_masuk_df, on='User id', how='left')
             df_r_clean['Hari_Masuk'] = df_r_clean['Hari_Masuk'].fillna(0)
 
-            df_r_clean['Rata_Transaksi_Per_Hari'] = (df_r_clean['Total_Connote'] / df_r_clean['Hari_Masuk'].replace(0, pd.NA)).fillna(0).round(1)
-            df_r_clean['Rata_Pendapatan_Per_Hari'] = (df_r_clean['Revenue'] / df_r_clean['Hari_Masuk'].replace(0, pd.NA)).fillna(0)
+            df_r_clean['Rata_Transaksi_Per_Hari'] = (
+                df_r_clean['Total_Connote'] / df_r_clean['Hari_Masuk'].replace(0, pd.NA)
+            ).fillna(0).round(1)
+            df_r_clean['Rata_Pendapatan_Per_Hari'] = (
+                df_r_clean['Revenue'] / df_r_clean['Hari_Masuk'].replace(0, pd.NA)
+            ).fillna(0)
             df_r_clean['Rata_Pendapatan_Per_Hari_Num'] = df_r_clean['Rata_Pendapatan_Per_Hari']
 
             df_r_clean['Revenue'] = df_r_clean['Revenue'].apply(format_rupiah)
             df_r_clean['Rata_Pendapatan_Per_Hari'] = df_r_clean['Rata_Pendapatan_Per_Hari'].apply(format_rupiah)
             df_r_clean['Total_Connote'] = df_r_clean['Total_Connote'].astype(int)
             df_r_clean['Hari_Masuk'] = df_r_clean['Hari_Masuk'].astype(int)
-            
+
             if 'Rata_Pendapatan_Per_Hari_Num' in df_r_clean.columns:
                 st.subheader("📊 Rata-Rata Pendapatan Harian")
                 df_r_sorted = df_r_clean.sort_values('Rata_Pendapatan_Per_Hari_Num', ascending=False)
-                chart_abs = alt.Chart(df_r_sorted).mark_bar(size=50, cornerRadiusTopLeft=5, cornerRadiusTopRight=5).encode(
-                    x=alt.X('User id:N', title='SCO', sort='-y'), y=alt.Y('Rata_Pendapatan_Per_Hari_Num:Q', title='Rata-Rata Pendapatan (Rp)'),
-                    color=alt.Color('User id:N', scale=alt.Scale(range=BRAND_CATEGORICAL), legend=None), tooltip=['User id', 'Hari_Masuk', 'Rata_Pendapatan_Per_Hari']
+                chart_abs = alt.Chart(df_r_sorted).mark_bar(
+                    size=50, cornerRadiusTopLeft=5, cornerRadiusTopRight=5
+                ).encode(
+                    x=alt.X('User id:N', title='SCO', sort='-y'),
+                    y=alt.Y('Rata_Pendapatan_Per_Hari_Num:Q', title='Rata-Rata Pendapatan (Rp)'),
+                    color=alt.Color('User id:N', scale=alt.Scale(range=BRAND_CATEGORICAL), legend=None),
+                    tooltip=['User id', 'Hari_Masuk', 'Rata_Pendapatan_Per_Hari']
                 ).properties(height=350)
                 st.altair_chart(chart_abs, use_container_width=True)
-            
+
             st.subheader("📋 Tabel Detail Kinerja (CASH)")
             cols = [c for c in df_r_clean.columns if not c.endswith('_Num')]
             df_r_display = df_r_clean[cols].copy()
             df_r_display.index = range(1, len(df_r_display) + 1)
             st.dataframe(style_top_row(df_r_display), use_container_width=True)
-            
+
     else:
         st.header(f"👨‍💼 Rekapitulasi Kinerja SCO ({selected_kpi})")
-        rekap_sco = df_filtered.groupby('SCO', as_index=False).agg(Total_Resi=('Revenue', 'count'), Total_Revenue=('Revenue', 'sum')).sort_values('Total_Revenue', ascending=False)
+        rekap_sco = (df_filtered.groupby('SCO', as_index=False)
+                     .agg(Total_Resi=('Revenue', 'count'), Total_Revenue=('Revenue', 'sum'))
+                     .sort_values('Total_Revenue', ascending=False))
         rekap_sco['Total_Revenue_Num'] = rekap_sco['Total_Revenue']
         st.subheader("📊 Total Pendapatan Tiap SCO")
-        chart_noncash = alt.Chart(rekap_sco).mark_bar(size=50, cornerRadiusTopLeft=5, cornerRadiusTopRight=5).encode(
-            x=alt.X('SCO:N', title='Nama SCO', sort='-y'), y=alt.Y('Total_Revenue_Num:Q', title='Total Revenue (Rp)'),
-            color=alt.Color('SCO:N', scale=alt.Scale(range=BRAND_CATEGORICAL), legend=None), tooltip=['SCO', 'Total_Resi', 'Total_Revenue_Num']
+        chart_noncash = alt.Chart(rekap_sco).mark_bar(
+            size=50, cornerRadiusTopLeft=5, cornerRadiusTopRight=5
+        ).encode(
+            x=alt.X('SCO:N', title='Nama SCO', sort='-y'),
+            y=alt.Y('Total_Revenue_Num:Q', title='Total Revenue (Rp)'),
+            color=alt.Color('SCO:N', scale=alt.Scale(range=BRAND_CATEGORICAL), legend=None),
+            tooltip=['SCO', 'Total_Resi', 'Total_Revenue_Num']
         ).properties(height=350)
         st.altair_chart(chart_noncash, use_container_width=True)
         tabel_sco = rekap_sco.copy()
@@ -905,12 +994,13 @@ with tab4:
     st.header(f"⏰ Jam Operasional ({selected_kpi})")
 
     df_filtered_hari = df_filtered.copy()
-    hari_map_ins = {'Monday': 'Senin', 'Tuesday': 'Selasa', 'Wednesday': 'Rabu', 'Thursday': 'Kamis', 'Friday': 'Jumat', 'Saturday': 'Sabtu', 'Sunday': 'Minggu'}
+    hari_map_ins = {'Monday': 'Senin', 'Tuesday': 'Selasa', 'Wednesday': 'Rabu',
+                    'Thursday': 'Kamis', 'Friday': 'Jumat', 'Saturday': 'Sabtu', 'Sunday': 'Minggu'}
     df_filtered_hari['Hari'] = df_filtered_hari['Date'].dt.day_name().map(hari_map_ins)
-    
+
     hari_count = df_filtered_hari.groupby('Hari').size().sort_values(ascending=False)
     jam_count = df_filtered_hari.groupby(df_filtered_hari['Date'].dt.hour).size().sort_values(ascending=False)
-    
+
     if not hari_count.empty and not jam_count.empty:
         hari_tersibuk = hari_count.index[0]
         jam_tersibuk = jam_count.index[0]
@@ -925,16 +1015,18 @@ with tab4:
     a1, a2 = st.columns(2)
     with a1:
         hari_order = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu']
-        pola_df = df_filtered_hari.groupby('Hari', as_index=False).size().rename(columns={'size':'Total Transaksi'})
+        pola_df = df_filtered_hari.groupby('Hari', as_index=False).size().rename(columns={'size': 'Total Transaksi'})
         chart_pola = alt.Chart(pola_df).mark_bar(cornerRadiusTopLeft=5, cornerRadiusTopRight=5).encode(
             x=alt.X('Hari:N', sort=hari_order), y=alt.Y('Total Transaksi:Q'),
-            color=alt.condition(alt.datum['Total Transaksi'] == pola_df['Total Transaksi'].max(), alt.value(BRAND_GOLD), alt.value(BRAND_TEAL)),
+            color=alt.condition(
+                alt.datum['Total Transaksi'] == pola_df['Total Transaksi'].max(),
+                alt.value(BRAND_GOLD), alt.value(BRAND_TEAL)
+            ),
             tooltip=['Hari', 'Total Transaksi']
         ).properties(height=350)
         st.altair_chart(chart_pola, use_container_width=True)
-        
+
     with a2:
-        # Fitur Baru: Filter dinamis per hari untuk ngecek jam sibuk
         pilihan_hari = ["Semua Hari", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
         hari_terpilih = st.selectbox("🎯 Cek Jam Sibuk Spesifik di Hari:", pilihan_hari)
 
@@ -945,15 +1037,18 @@ with tab4:
 
         if not df_jam.empty:
             df_jam['Jam'] = df_jam['Date'].dt.hour
-            jam_df = df_jam.groupby('Jam', as_index=False).size().rename(columns={'size':'Total Transaksi'})
+            jam_df = df_jam.groupby('Jam', as_index=False).size().rename(columns={'size': 'Total Transaksi'})
             jam_df['Jam_Label'] = jam_df['Jam'].apply(lambda x: f"{x:02d}:00")
-            
-            # Tinggi chart disesuaikan biar sejajar dengan chart sebelahnya setelah ditambah selectbox
+
             chart_jam = alt.Chart(jam_df).mark_bar(cornerRadiusTopLeft=5, cornerRadiusTopRight=5).encode(
-                x=alt.X('Jam_Label:N', sort=jam_df['Jam_Label'].tolist(), title='Jam'), y=alt.Y('Total Transaksi:Q'),
-                color=alt.condition(alt.datum['Total Transaksi'] == jam_df['Total Transaksi'].max(), alt.value(BRAND_GOLD), alt.value(BRAND_TEAL)),
+                x=alt.X('Jam_Label:N', sort=jam_df['Jam_Label'].tolist(), title='Jam'),
+                y=alt.Y('Total Transaksi:Q'),
+                color=alt.condition(
+                    alt.datum['Total Transaksi'] == jam_df['Total Transaksi'].max(),
+                    alt.value(BRAND_GOLD), alt.value(BRAND_TEAL)
+                ),
                 tooltip=['Jam_Label', 'Total Transaksi']
-            ).properties(height=280) 
+            ).properties(height=280)
             st.altair_chart(chart_jam, use_container_width=True)
         else:
             st.info(f"Belum ada data transaksi di hari {hari_terpilih}.")
@@ -971,8 +1066,8 @@ with tab5:
         pay_share = (pay_counts.iloc[0] / pay_counts.sum() * 100)
         st.markdown(f"""
         <div class="insight-box">
-            <b>💡 Automated Insight:</b> Layanan <b>{srv_counts.index[0]}</b> mendominasi <b>{srv_share:,.1f}%</b> dari seluruh transaksi.
-            Untuk metode pembayaran, <b>{pay_counts.index[0]}</b> jadi favorit dengan pangsa <b>{pay_share:,.1f}%</b>.
+            <b>💡 Automated Insight:</b> Layanan <b>{html.escape(str(srv_counts.index[0]))}</b> mendominasi <b>{srv_share:,.1f}%</b> dari seluruh transaksi.
+            Untuk metode pembayaran, <b>{html.escape(str(pay_counts.index[0]))}</b> jadi favorit dengan pangsa <b>{pay_share:,.1f}%</b>.
             Kalau salah satu pangsanya di atas 70%, ada baiknya dicek apakah opsi lain kurang dipromosikan ke customer.
         </div>
         """, unsafe_allow_html=True)
@@ -980,7 +1075,8 @@ with tab5:
     s1, s2 = st.columns(2)
     with s1:
         st.subheader("🚚 Jenis Layanan")
-        top_serv = df_filtered['Service'].value_counts().reset_index().rename(columns={'Service':'Jenis Layanan', 'count':'Total Dipakai'})
+        top_serv = df_filtered['Service'].value_counts().reset_index().rename(
+            columns={'Service': 'Jenis Layanan', 'count': 'Total Dipakai'})
         chart_serv = alt.Chart(top_serv).mark_arc(innerRadius=60).encode(
             theta=alt.Theta(field="Total Dipakai", type="quantitative"),
             color=alt.Color(field="Jenis Layanan", type="nominal", scale=alt.Scale(range=BRAND_CATEGORICAL)),
@@ -989,10 +1085,13 @@ with tab5:
         st.altair_chart(chart_serv, use_container_width=True)
     with s2:
         st.subheader("💳 Metode Pembayaran")
-        top_pay = df_filtered['Payment_Method'].value_counts().reset_index().rename(columns={'Payment_Method':'Metode', 'count':'Total Transaksi'})
+        top_pay = df_filtered['Payment_Method'].value_counts().reset_index().rename(
+            columns={'Payment_Method': 'Metode', 'count': 'Total Transaksi'})
         chart_pay = alt.Chart(top_pay).mark_bar(cornerRadiusTopRight=5, cornerRadiusBottomRight=5).encode(
-            y=alt.Y('Metode:N', sort='-x', title='Tipe / Marketplace'), x=alt.X('Total Transaksi:Q', title='Penggunaan'),
-            color=alt.Color('Metode:N', scale=alt.Scale(range=BRAND_CATEGORICAL), legend=None), tooltip=['Metode', 'Total Transaksi']
+            y=alt.Y('Metode:N', sort='-x', title='Tipe / Marketplace'),
+            x=alt.X('Total Transaksi:Q', title='Penggunaan'),
+            color=alt.Color('Metode:N', scale=alt.Scale(range=BRAND_CATEGORICAL), legend=None),
+            tooltip=['Metode', 'Total Transaksi']
         ).properties(height=300)
         st.altair_chart(chart_pay, use_container_width=True)
 
@@ -1010,9 +1109,14 @@ with tab5:
         i2.metric("💰 TOTAL PREMI ASURANSI", format_rupiah(total_premi_ins))
         i3.metric("📊 RATA-RATA PREMI / RESI BERASURANSI", format_rupiah(avg_premi_ins))
 
-        ins_by_sco = df_filtered[df_filtered['Insurance'] > 0].groupby('SCO', as_index=False).agg(Total_Premi=('Insurance', 'sum'), Jumlah_Resi=('Insurance', 'count')).sort_values('Total_Premi', ascending=False)
+        ins_by_sco = (df_filtered[df_filtered['Insurance'] > 0]
+                      .groupby('SCO', as_index=False)
+                      .agg(Total_Premi=('Insurance', 'sum'), Jumlah_Resi=('Insurance', 'count'))
+                      .sort_values('Total_Premi', ascending=False))
         if not ins_by_sco.empty:
-            chart_ins = alt.Chart(ins_by_sco).mark_bar(cornerRadiusTopRight=5, cornerRadiusBottomRight=5, color=BRAND_GOLD).encode(
+            chart_ins = alt.Chart(ins_by_sco).mark_bar(
+                cornerRadiusTopRight=5, cornerRadiusBottomRight=5, color=BRAND_GOLD
+            ).encode(
                 x=alt.X('Total_Premi:Q', title='Total Premi Asuransi (Rp)'),
                 y=alt.Y('SCO:N', sort='-x', title='SCO'),
                 tooltip=['SCO', 'Jumlah_Resi', 'Total_Premi']
@@ -1020,13 +1124,16 @@ with tab5:
             st.altair_chart(chart_ins, use_container_width=True)
 
 # ==========================================
-# TAB 6: PEMETAAN DESTINASI (3D HEAT-PILLAR)
+# TAB 6: PEMETAAN DESTINASI
 # ==========================================
 with tab6:
     st.header(f"📍 Analisis Wilayah Destinasi ({selected_kpi})")
     df_dest = df_filtered[df_filtered['Destination'] != '-']
     if not df_dest.empty:
-        dest_df = df_dest.groupby('Destination', as_index=False).agg({'Revenue': 'sum', 'SCO': 'count'}).rename(columns={'SCO': 'Total Resi'}).sort_values('Total Resi', ascending=False)
+        dest_df = (df_dest.groupby('Destination', as_index=False)
+                   .agg({'Revenue': 'sum', 'SCO': 'count'})
+                   .rename(columns={'SCO': 'Total Resi'})
+                   .sort_values('Total Resi', ascending=False))
 
         top_dest = dest_df.iloc[0]['Destination']
         top_dest_resi = dest_df.iloc[0]['Total Resi']
@@ -1034,7 +1141,7 @@ with tab6:
         n_dest_unik = dest_df['Destination'].nunique()
         st.markdown(f"""
         <div class="insight-box">
-            <b>💡 Automated Insight:</b> Dari <b>{n_dest_unik} wilayah tujuan</b>, <b>{top_dest}</b> jadi destinasi paling ramai dengan
+            <b>💡 Automated Insight:</b> Dari <b>{n_dest_unik} wilayah tujuan</b>, <b>{html.escape(str(top_dest))}</b> jadi destinasi paling ramai dengan
             <b>{top_dest_resi} resi</b> (<b>{top_dest_share:,.1f}%</b> dari total pengiriman). Wilayah ini layak jadi prioritas
             untuk efisiensi rute atau penempatan armada.
         </div>
@@ -1042,9 +1149,9 @@ with tab6:
 
         import pydeck as pdk
         CITY_COORDS = {
-            'JAKARTA': [-6.2088, 106.8456], 'BEKASI': [-6.2383, 106.9756], 
-            'BOGOR': [-6.5971, 106.7932], 'DEPOK': [-6.4025, 106.7942], 
-            'TANGERANG': [-6.1702, 106.6403], 'BANDUNG': [-6.9175, 107.6191], 
+            'JAKARTA': [-6.2088, 106.8456], 'BEKASI': [-6.2383, 106.9756],
+            'BOGOR': [-6.5971, 106.7932], 'DEPOK': [-6.4025, 106.7942],
+            'TANGERANG': [-6.1702, 106.6403], 'BANDUNG': [-6.9175, 107.6191],
             'SUKABUMI': [-6.9275, 106.9300], 'TAMBUN SELATAN': [-6.2652, 107.0543],
             'SURABAYA': [-7.2504, 112.7688], 'SEMARANG': [-6.9667, 110.4167],
             'MEDAN': [3.5952, 98.6722], 'BALI': [-8.4095, 115.1889],
@@ -1060,10 +1167,9 @@ with tab6:
             'PENJARINGAN': [-6.1283, 106.7865], 'KELAPA DUA': [-6.2372, 106.6143],
             'MEDAN SUNGGAL': [3.5786, 98.6256]
         }
-        
+
         dest_df['lat'] = dest_df['Destination'].apply(lambda x: CITY_COORDS.get(x, [None, None])[0])
         dest_df['lon'] = dest_df['Destination'].apply(lambda x: CITY_COORDS.get(x, [None, None])[1])
-        
         map_df = dest_df.dropna(subset=['lat', 'lon']).copy()
 
         unmapped_df = dest_df[dest_df['lat'].isna()]
@@ -1074,39 +1180,39 @@ with tab6:
         if not map_df.empty:
             st.subheader("🗺️ Peta 3D Persebaran Logistik")
             st.markdown("<p style='color:#a8b2d1; font-size:0.9rem;'>Warna teal ke emas dan tinggi pilar menandakan tingginya jumlah resi. (Bisa di-zoom, geser, klik kanan tahan untuk memutar 3D)</p>", unsafe_allow_html=True)
-            
+
             max_resi = map_df['Total Resi'].max()
             min_resi = map_df['Total Resi'].min()
-            
+
             def get_color(resi):
                 if max_resi == min_resi:
                     norm = 0.5
                 else:
                     norm = (resi - min_resi) / (max_resi - min_resi)
-                start = (15, 155, 142)   # BRAND_TEAL_DARK
-                end = (255, 209, 102)    # BRAND_GOLD
+                start = (15, 155, 142)
+                end = (255, 209, 102)
                 r = int(start[0] + (end[0] - start[0]) * norm)
                 g = int(start[1] + (end[1] - start[1]) * norm)
                 b = int(start[2] + (end[2] - start[2]) * norm)
                 return [r, g, b, 220]
-                
+
             map_df['color'] = map_df['Total Resi'].apply(get_color)
-            
+
             layer = pdk.Layer(
-                'ColumnLayer', 
+                'ColumnLayer',
                 data=map_df,
                 get_position='[lon, lat]',
                 get_elevation='Total Resi',
-                elevation_scale=1000, 
-                radius=10000, 
+                elevation_scale=1000,
+                radius=10000,
                 get_fill_color='color',
                 pickable=True,
                 auto_highlight=True,
                 extruded=True
             )
-            
+
             view_state = pdk.ViewState(latitude=-6.2, longitude=110.0, zoom=5, pitch=50, bearing=15)
-            
+
             r = pdk.Deck(
                 layers=[layer], initial_view_state=view_state,
                 tooltip={
@@ -1126,21 +1232,21 @@ with tab6:
             st.pydeck_chart(r)
         else:
             st.info("💡 Peta logistik belum bisa ditampilkan. Pastikan nama kota sudah ada di kamus sistem.")
-            
+
         st.markdown("---")
-        
         st.subheader("📊 Rincian Top Destinasi")
         d1, d2 = st.columns([2, 1])
         top15_df = dest_df.head(15).copy()
         with d1:
             chart_dest = alt.Chart(top15_df).mark_arc(innerRadius=70, cornerRadius=4).encode(
                 theta=alt.Theta(field="Total Resi", type="quantitative"),
-                color=alt.Color(field="Destination", type="nominal", scale=alt.Scale(range=BRAND_SEQUENTIAL + BRAND_CATEGORICAL), legend=None),
+                color=alt.Color(field="Destination", type="nominal",
+                                scale=alt.Scale(range=BRAND_SEQUENTIAL + BRAND_CATEGORICAL), legend=None),
                 tooltip=['Destination', 'Total Resi', 'Revenue']
             ).properties(height=400)
             st.altair_chart(chart_dest, use_container_width=True)
         with d2:
-            top15_df.index = range(1, len(top15_df) + 1) 
+            top15_df.index = range(1, len(top15_df) + 1)
             st.dataframe(style_top_row(top15_df[['Destination', 'Total Resi']]), use_container_width=True)
     else:
         st.info("Data destinasi tidak tersedia di file ini.")
@@ -1151,30 +1257,42 @@ with tab6:
 with tab7:
     st.header(f"🚀 Pertumbuhan Bisnis - {selected_kpi.upper()}")
     st.markdown(f"<p style='color:#a8b2d1 !important;'>Menarik data {selected_kpi} dari seluruh file (tidak terpengaruh rentang tanggal di sidebar).</p>", unsafe_allow_html=True)
-    
+
     if not df_kpi_only.empty:
-        df_kpi_only['Sort_Bulan'] = df_kpi_only['Date'].dt.strftime('%Y-%m')
-        df_kpi_only['Periode'] = df_kpi_only['Date'].dt.strftime('%b %Y')    
-        
-        tren_bulan = df_kpi_only.groupby(['Sort_Bulan', 'Periode'], as_index=False).agg({'Revenue': 'sum', 'SCO': 'count'}).rename(columns={'Revenue': 'Total Revenue', 'SCO': 'Total Transaksi'})
-        tren_bulan = tren_bulan.sort_values('Sort_Bulan')
+        # FIX: pakai .copy() biar gak mutate df_kpi_only dari luar
+        df_tren = df_kpi_only.copy()
+        df_tren['Sort_Bulan'] = df_tren['Date'].dt.strftime('%Y-%m')
+        df_tren['Periode'] = df_tren['Date'].dt.strftime('%b %Y')
+
+        tren_bulan = (df_tren.groupby(['Sort_Bulan', 'Periode'], as_index=False)
+                      .agg({'Revenue': 'sum', 'SCO': 'count'})
+                      .rename(columns={'Revenue': 'Total Revenue', 'SCO': 'Total Transaksi'})
+                      .sort_values('Sort_Bulan'))
         sort_order = tren_bulan['Periode'].tolist()
-        
+
         b1, b2 = st.columns(2)
         with b1:
-            base_rev = alt.Chart(tren_bulan).encode(x=alt.X('Periode:N', sort=sort_order, title='Bulan', axis=alt.Axis(labelAngle=0, grid=False)))
-            area_rev = base_rev.mark_area(opacity=0.2, color=BRAND_CYAN, interpolate='monotone').encode(y=alt.Y('Total Revenue:Q', title='Pendapatan (Rp)'))
+            base_rev = alt.Chart(tren_bulan).encode(
+                x=alt.X('Periode:N', sort=sort_order, title='Bulan',
+                        axis=alt.Axis(labelAngle=0, grid=False)))
+            area_rev = base_rev.mark_area(opacity=0.2, color=BRAND_CYAN, interpolate='monotone').encode(
+                y=alt.Y('Total Revenue:Q', title='Pendapatan (Rp)'))
             line_rev = base_rev.mark_line(color=BRAND_CYAN, strokeWidth=4, interpolate='monotone').encode(y='Total Revenue:Q')
-            points_rev = base_rev.mark_circle(color=BRAND_WHITE, size=120, opacity=1).encode(y='Total Revenue:Q', tooltip=['Periode', 'Total Revenue'])
+            points_rev = base_rev.mark_circle(color=BRAND_WHITE, size=120, opacity=1).encode(
+                y='Total Revenue:Q', tooltip=['Periode', 'Total Revenue'])
             st.altair_chart((area_rev + line_rev + points_rev).properties(height=350), use_container_width=True)
-            
+
         with b2:
-            base_trx = alt.Chart(tren_bulan).encode(x=alt.X('Periode:N', sort=sort_order, title='Bulan', axis=alt.Axis(labelAngle=0, grid=False)))
-            area_trx = base_trx.mark_area(opacity=0.2, color=BRAND_GOLD, interpolate='monotone').encode(y=alt.Y('Total Transaksi:Q', title='Jumlah Resi'))
+            base_trx = alt.Chart(tren_bulan).encode(
+                x=alt.X('Periode:N', sort=sort_order, title='Bulan',
+                        axis=alt.Axis(labelAngle=0, grid=False)))
+            area_trx = base_trx.mark_area(opacity=0.2, color=BRAND_GOLD, interpolate='monotone').encode(
+                y=alt.Y('Total Transaksi:Q', title='Jumlah Resi'))
             line_trx = base_trx.mark_line(color=BRAND_GOLD, strokeWidth=4, interpolate='monotone').encode(y='Total Transaksi:Q')
-            points_trx = base_trx.mark_circle(color=BRAND_WHITE, size=120, opacity=1).encode(y='Total Transaksi:Q', tooltip=['Periode', 'Total Transaksi'])
+            points_trx = base_trx.mark_circle(color=BRAND_WHITE, size=120, opacity=1).encode(
+                y='Total Transaksi:Q', tooltip=['Periode', 'Total Transaksi'])
             st.altair_chart((area_trx + line_trx + points_trx).properties(height=350), use_container_width=True)
-            
+
         st.markdown("---")
         st.subheader("📋 Master Table Tren Bulanan")
         tabel_tren = tren_bulan.copy()
@@ -1182,9 +1300,6 @@ with tab7:
         tabel_tren.index = range(1, len(tabel_tren) + 1)
         st.dataframe(tabel_tren[['Periode', 'Total Transaksi', 'Total Revenue']], use_container_width=True)
 
-        # ==========================================
-        # GROWTH MoM 
-        # ==========================================
         st.markdown("---")
         if len(tren_bulan) >= 2:
             periode_now = tren_bulan.iloc[-1]
@@ -1198,15 +1313,16 @@ with tab7:
             growth_trx_pct = ((trx_now - trx_prev) / trx_prev * 100) if trx_prev > 0 else 0
 
             gm1, gm2 = st.columns(2)
-            gm1.metric(f"💰 Revenue {periode_now['Periode']}", format_rupiah(rev_now), delta=f"{growth_rev_pct:+.1f}% vs {periode_prev['Periode']}")
-            gm2.metric(f"📦 Transaksi {periode_now['Periode']}", f"{trx_now} Resi", delta=f"{growth_trx_pct:+.1f}% vs {periode_prev['Periode']}")
+            gm1.metric(f"💰 Revenue {periode_now['Periode']}", format_rupiah(rev_now),
+                       delta=f"{growth_rev_pct:+.1f}% vs {periode_prev['Periode']}")
+            gm2.metric(f"📦 Transaksi {periode_now['Periode']}", f"{trx_now} Resi",
+                       delta=f"{growth_trx_pct:+.1f}% vs {periode_prev['Periode']}")
 
-            # --- Customer Churn & New Customer Analysis ---
             st.markdown("<br>", unsafe_allow_html=True)
             st.subheader("👥 Customer Baru vs Customer Hilang (Churn)")
             st.markdown(f"<p style='color:#a8b2d1; font-size:0.9rem;'>Membandingkan customer unik yang order di <b>{periode_prev['Periode']}</b> vs <b>{periode_now['Periode']}</b>.</p>", unsafe_allow_html=True)
 
-            df_cust_period = df_kpi_only[df_kpi_only['Customer'] != '-']
+            df_cust_period = df_tren[df_tren['Customer'] != '-']
             cust_prev = set(df_cust_period[df_cust_period['Sort_Bulan'] == periode_prev['Sort_Bulan']]['Customer'].unique())
             cust_now = set(df_cust_period[df_cust_period['Sort_Bulan'] == periode_now['Sort_Bulan']]['Customer'].unique())
 
@@ -1215,14 +1331,19 @@ with tab7:
             cust_retained = cust_prev & cust_now
 
             cm1, cm2, cm3 = st.columns(3)
-            cm1.metric("🆕 CUSTOMER BARU", f"{len(cust_new)} Customer", delta=f"Hanya order di {periode_now['Periode']}")
-            cm2.metric("⚠️ CUSTOMER HILANG", f"{len(cust_churned)} Customer", delta=f"Order di {periode_prev['Periode']}, tidak lanjut", delta_color="inverse")
+            cm1.metric("🆕 CUSTOMER BARU", f"{len(cust_new)} Customer",
+                       delta=f"Hanya order di {periode_now['Periode']}")
+            cm2.metric("⚠️ CUSTOMER HILANG", f"{len(cust_churned)} Customer",
+                       delta=f"Order di {periode_prev['Periode']}, tidak lanjut", delta_color="inverse")
             cm3.metric("♻️ CUSTOMER BERTAHAN", f"{len(cust_retained)} Customer")
 
             if cust_churned:
-                rev_prev_by_cust = df_cust_period[
-                    (df_cust_period['Sort_Bulan'] == periode_prev['Sort_Bulan']) & (df_cust_period['Customer'].isin(cust_churned))
-                ].groupby('Customer', as_index=False)['Revenue'].sum().rename(columns={'Revenue': f"Revenue {periode_prev['Periode']}"}).sort_values(f"Revenue {periode_prev['Periode']}", ascending=False).head(10)
+                rev_prev_by_cust = (df_cust_period[
+                    (df_cust_period['Sort_Bulan'] == periode_prev['Sort_Bulan'])
+                    & (df_cust_period['Customer'].isin(cust_churned))
+                ].groupby('Customer', as_index=False)['Revenue'].sum()
+                 .rename(columns={'Revenue': f"Revenue {periode_prev['Periode']}"})
+                 .sort_values(f"Revenue {periode_prev['Periode']}", ascending=False).head(10))
                 rev_prev_by_cust[f"Revenue {periode_prev['Periode']}"] = rev_prev_by_cust[f"Revenue {periode_prev['Periode']}"].apply(format_rupiah)
                 rev_prev_by_cust.index = range(1, len(rev_prev_by_cust) + 1)
 
@@ -1230,7 +1351,7 @@ with tab7:
                 st.markdown(f"""
                 <div class="insight-box insight-warning">
                     <b>⚠️ Automated Insight:</b> Ada <b>{len(cust_churned)} customer</b> yang order di {periode_prev['Periode']} tapi tidak lanjut di {periode_now['Periode']}.
-                    Yang paling besar kontribusinya sebelumnya adalah <b>{top_churn_name}</b>. Layak di-follow up ulang sebelum makin lama tidak aktif.
+                    Yang paling besar kontribusinya sebelumnya adalah <b>{html.escape(str(top_churn_name))}</b>. Layak di-follow up ulang sebelum makin lama tidak aktif.
                 </div>
                 """, unsafe_allow_html=True)
                 st.markdown("**🔟 Top 10 Customer Hilang (berdasarkan revenue bulan sebelumnya)**")
@@ -1239,12 +1360,12 @@ with tab7:
             st.info("Growth MoM & analisis Customer Churn butuh data minimal 2 bulan berbeda. Upload file bulan lain untuk mengaktifkan fitur ini.")
 
 # ==========================================
-# TAB 8: EXECUTIVE SUMMARY (Full Width Chart & Table)
+# TAB 8: EXECUTIVE SUMMARY
 # ==========================================
 with tab8:
     st.header("🌐 Executive Summary (Master Global)")
     st.markdown("<p style='color:#a8b2d1 !important;'>Tabel ini <b>kebal terhadap filter Sidebar</b>. Menarik SEMUA data dari SEMUA file untuk membandingkan kinerja antar pilar KPI secara menyeluruh.</p>", unsafe_allow_html=True)
-    
+
     tot_rev_global = df_global['Revenue'].sum()
     tot_resi_global = len(df_global)
     rekap_sco_global = df_global.groupby('SCO')['Revenue'].sum()
@@ -1262,14 +1383,13 @@ with tab8:
         top_kpi_share = (rekap_kpi_global.iloc[0] / rekap_kpi_global.sum() * 100)
         st.markdown(f"""
         <div class="insight-box">
-            <b>💡 Automated Insight:</b> Pilar <b>{top_kpi_name}</b> menjadi kontributor revenue terbesar secara keseluruhan dengan pangsa
-            <b>{top_kpi_share:,.1f}%</b> dari total <b>{format_rupiah(tot_rev_global)}</b>. SCO <b>{best_sco_global}</b> jadi kontributor
+            <b>💡 Automated Insight:</b> Pilar <b>{html.escape(str(top_kpi_name))}</b> menjadi kontributor revenue terbesar secara keseluruhan dengan pangsa
+            <b>{top_kpi_share:,.1f}%</b> dari total <b>{format_rupiah(tot_rev_global)}</b>. SCO <b>{html.escape(str(best_sco_global))}</b> jadi kontributor
             individu tertinggi lintas semua pilar KPI.
         </div>
         """, unsafe_allow_html=True)
 
     st.markdown("<br>", unsafe_allow_html=True)
-    
     st.subheader("📊 Komposisi Revenue SCO berdasarkan KPI")
     rekap_chart = df_global.groupby(['SCO', 'KPI'], as_index=False)['Revenue'].sum()
     chart_global = alt.Chart(rekap_chart).mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3).encode(
@@ -1281,25 +1401,24 @@ with tab8:
     st.altair_chart(chart_global, use_container_width=True)
 
     st.markdown("<br>", unsafe_allow_html=True)
-    
     st.subheader("📋 Master Table Keseluruhan")
-    
+
     pivot_resi = df_global.pivot_table(index='SCO', columns='KPI', values='Revenue', aggfunc='count', fill_value=0)
     pivot_resi['Total Resi Akhir'] = pivot_resi.sum(axis=1)
-    
+
     pivot_rev = df_global.pivot_table(index='SCO', columns='KPI', values='Revenue', aggfunc='sum', fill_value=0)
     pivot_rev['Total Pendapatan Akhir'] = pivot_rev.sum(axis=1)
-    
+
     pivot_resi.columns = [f"📦 Resi {c}" if c != 'Total Resi Akhir' else c for c in pivot_resi.columns]
     pivot_rev.columns = [f"💰 Rev {c}" if c != 'Total Pendapatan Akhir' else c for c in pivot_rev.columns]
-    
+
     global_rekap = pd.concat([pivot_resi, pivot_rev], axis=1).reset_index()
     global_rekap = global_rekap.sort_values('Total Pendapatan Akhir', ascending=False)
-    
+
     rev_cols = [c for c in global_rekap.columns if "Rev" in c or "Pendapatan" in c]
     for c in rev_cols:
         global_rekap[c] = global_rekap[c].apply(format_rupiah)
-        
+
     global_rekap.index = range(1, len(global_rekap) + 1)
     st.dataframe(style_top_row(global_rekap), use_container_width=True)
 
