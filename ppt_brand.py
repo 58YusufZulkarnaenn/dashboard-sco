@@ -26,6 +26,14 @@ LIGHT_BLUE  = "#B8C8E0"
 GREEN_UP    = "#16A34A"
 RED_DOWN    = "#DC2626"
 
+# TEMA WARNA (Aksen)
+THEMES = {
+    "jne": {"primary": NAVY, "secondary": RED, "accent": GOLD},
+    "ocean": {"primary": "#0EA5E9", "secondary": "#0284C7", "accent": "#06B6D4"},
+    "emerald": {"primary": "#059669", "secondary": "#10B981", "accent": "#34D399"},
+    "gold": {"primary": "#D97706", "secondary": "#B45309", "accent": "#FBBF24"}
+}
+
 # ===== FONT =====
 FONT_TITLE = "Calibri"
 FONT_BODY  = "Calibri"
@@ -43,7 +51,6 @@ def rgb(hex_color: str) -> RGBColor:
 
 
 def format_month_id(period) -> str:
-    """pd.Period → 'November 2026'."""
     return f"{MONTHS_ID[period.month - 1]} {period.year}"
 
 
@@ -52,7 +59,7 @@ def format_rupiah(val: float, abbreviated: bool = True) -> str:
         if abs(val) >= 1_000_000_000:
             return f"Rp {val/1_000_000_000:.1f} M"
         if abs(val) >= 1_000_000:
-            return f"Rp {val/1_000_000:.2f} jt".replace(".", ",")
+            return f"Rp {val/1_000_000:.1f} jt".replace(".", ",")
         if abs(val) >= 1_000:
             return f"Rp {val/1_000:.0f} rb"
         return f"Rp {val:.0f}"
@@ -69,15 +76,11 @@ def format_pct(val: float, signed: bool = True) -> str:
     return f"{val:.1f}%".replace(".", ",")
 
 
-# ===== PRIMITIVES =====
-
 def add_background(slide, color: str = WHITE):
-    """Full-bleed solid background."""
     bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, SLIDE_W, SLIDE_H)
     bg.fill.solid()
     bg.fill.fore_color.rgb = rgb(color)
     bg.line.fill.background()
-    # Bring to back
     sp_tree = slide.shapes._spTree
     sp_tree.remove(bg._element)
     sp_tree.insert(2, bg._element)
@@ -96,8 +99,7 @@ def add_rect(slide, left, top, width, height, color: str, line_color: str = None
     return shp
 
 
-def add_rounded_rect(slide, left, top, width, height, color: str,
-                     line_color: str = None, radius: float = 0.08):
+def add_rounded_rect(slide, left, top, width, height, color: str, line_color: str = None, radius: float = 0.08):
     shp = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, left, top, width, height)
     shp.fill.solid()
     shp.fill.fore_color.rgb = rgb(color)
@@ -113,10 +115,7 @@ def add_rounded_rect(slide, left, top, width, height, color: str,
     return shp
 
 
-def add_text(slide, left, top, width, height, text: str,
-             size: int = 12, bold: bool = False, color: str = BLACK,
-             align=PP_ALIGN.LEFT, font: str = FONT_BODY,
-             anchor=MSO_ANCHOR.TOP, italic: bool = False):
+def add_text(slide, left, top, width, height, text: str, size: int = 12, bold: bool = False, color: str = BLACK, align=PP_ALIGN.LEFT, font: str = FONT_BODY, anchor=MSO_ANCHOR.TOP, italic: bool = False):
     tb = slide.shapes.add_textbox(left, top, width, height)
     tf = tb.text_frame
     tf.word_wrap = True
@@ -140,87 +139,37 @@ def add_text(slide, left, top, width, height, text: str,
     return tb
 
 
-def add_text_multiline(slide, left, top, width, height, lines: list,
-                       size: int = 11, color: str = BLACK,
-                       line_spacing: float = 1.15, align=PP_ALIGN.LEFT):
-    tb = slide.shapes.add_textbox(left, top, width, height)
-    tf = tb.text_frame
-    tf.word_wrap = True
-    tf.margin_left = Inches(0.05)
-    tf.margin_right = Inches(0.05)
-    for i, line in enumerate(lines):
-        p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
-        p.alignment = align
-        p.line_spacing = line_spacing
-        run = p.add_run()
-        run.text = line
-        run.font.size = Pt(size)
-        run.font.color.rgb = rgb(color)
-        run.font.name = FONT_BODY
-    return tb
-
-
 def add_picture(slide, png_bytes: bytes, left, top, width=None, height=None):
     return slide.shapes.add_picture(io.BytesIO(png_bytes), left, top, width=width, height=height)
 
 
-# ===== HEADER & FOOTER =====
-
 def add_header_bar(slide, title: str, subtitle: str = None):
-    """Standard navy header + subtitle below."""
-    # Navy bar
     bar_h = Inches(0.85)
     add_rect(slide, 0, 0, SLIDE_W, bar_h, NAVY)
-    # Red accent stripe
     add_rect(slide, 0, bar_h, SLIDE_W, Inches(0.04), RED)
-    # Title
-    add_text(slide, Inches(0.4), Inches(0.1), Inches(12.5), Inches(0.7),
-             title.upper(), size=20, bold=True, color=WHITE,
-             anchor=MSO_ANCHOR.MIDDLE)
-    # Subtitle
+    add_text(slide, Inches(0.4), Inches(0.1), Inches(12.5), Inches(0.7), title.upper(), size=20, bold=True, color=WHITE, anchor=MSO_ANCHOR.MIDDLE)
     if subtitle:
-        add_text(slide, Inches(0.4), Inches(0.95), Inches(12.5), Inches(0.3),
-                 subtitle, size=10, bold=False, color=NAVY, italic=True)
+        add_text(slide, Inches(0.4), Inches(0.95), Inches(12.5), Inches(0.3), subtitle, size=10, bold=False, color=NAVY, italic=True)
 
 
 def add_footer(slide, page_num: int):
-    """Footer with 'Connecting Happiness' + page number."""
     bar_h = Inches(0.35)
     bar_top = SLIDE_H - bar_h
     add_rect(slide, 0, bar_top, SLIDE_W, bar_h, NAVY)
-    add_text(slide, Inches(0.4), bar_top + Inches(0.05), Inches(6), Inches(0.28),
-             "Connecting Happiness", size=10, bold=True, color=WHITE,
-             anchor=MSO_ANCHOR.MIDDLE)
-    add_text(slide, SLIDE_W - Inches(1.2), bar_top + Inches(0.05), Inches(0.8), Inches(0.28),
-             f"{page_num:02d}", size=11, bold=True, color=WHITE,
-             align=PP_ALIGN.RIGHT, anchor=MSO_ANCHOR.MIDDLE)
+    add_text(slide, Inches(0.4), bar_top + Inches(0.05), Inches(6), Inches(0.28), "Connecting Happiness", size=10, bold=True, color=WHITE, anchor=MSO_ANCHOR.MIDDLE)
+    add_text(slide, SLIDE_W - Inches(1.2), bar_top + Inches(0.05), Inches(0.8), Inches(0.28), f"{page_num:02d}", size=11, bold=True, color=WHITE, align=PP_ALIGN.RIGHT, anchor=MSO_ANCHOR.MIDDLE)
 
 
-def add_kpi_card(slide, left, top, width, height, label: str, value: str,
-                 sub: str = None, value_color: str = NAVY):
-    """Card with label above, big value, optional sub below."""
+def add_kpi_card(slide, left, top, width, height, label: str, value: str, sub: str = None, value_color: str = NAVY):
     add_rounded_rect(slide, left, top, width, height, WHITE, NAVY_LIGHT, radius=0.1)
-    # Left accent bar
-    add_rect(slide, left, top, Inches(0.06), height, NAVY)
-    # Label
-    add_text(slide, left + Inches(0.15), top + Inches(0.1),
-             width - Inches(0.25), Inches(0.3),
-             label.upper(), size=9, bold=True, color=GREY_TEXT)
-    # Value
-    add_text(slide, left + Inches(0.15), top + Inches(0.4),
-             width - Inches(0.25), Inches(0.5),
-             value, size=18, bold=True, color=value_color)
-    # Sub
+    add_rect(slide, left, top, Inches(0.06), height, NAVY)  # Accent bar
+    add_text(slide, left + Inches(0.15), top + Inches(0.1), width - Inches(0.25), Inches(0.3), label.upper(), size=9, bold=True, color=GREY_TEXT)
+    add_text(slide, left + Inches(0.15), top + Inches(0.4), width - Inches(0.25), Inches(0.5), value, size=18, bold=True, color=value_color)
     if sub:
-        add_text(slide, left + Inches(0.15), top + height - Inches(0.35),
-                 width - Inches(0.25), Inches(0.3),
-                 sub, size=9, color=GREY_MUTED)
+        add_text(slide, left + Inches(0.15), top + height - Inches(0.35), width - Inches(0.25), Inches(0.3), sub, size=9, color=GREY_MUTED)
 
-
-# ===== LOGO EXTRACTION =====
 
 def load_jne_logo() -> bytes | None:
-    """Extract JNE logo from template_laporan.pptx if available."""
     try:
         for path in ("template_laporan.pptx", "assets/jne_logo.png"):
             if not os.path.exists(path):
@@ -231,7 +180,7 @@ def load_jne_logo() -> bytes | None:
             prs = Presentation(path)
             for slide in prs.slides:
                 for shape in slide.shapes:
-                    if shape.shape_type == 13:  # PICTURE
+                    if shape.shape_type == 13:
                         try:
                             return shape.image.blob
                         except Exception:
@@ -242,7 +191,6 @@ def load_jne_logo() -> bytes | None:
 
 
 def draw_logo_circle(slide, left, top, size, logo_bytes: bytes | None = None):
-    """Circle with logo image or fallback 'JNE EXPRESS' text."""
     circle = slide.shapes.add_shape(MSO_SHAPE.OVAL, left, top, size, size)
     circle.fill.solid()
     circle.fill.fore_color.rgb = rgb(WHITE)
@@ -252,16 +200,11 @@ def draw_logo_circle(slide, left, top, size, logo_bytes: bytes | None = None):
     if logo_bytes:
         try:
             padding = Inches(0.1)
-            slide.shapes.add_picture(
-                io.BytesIO(logo_bytes),
-                left + padding, top + padding,
-                width=size - padding * 2, height=size - padding * 2,
-            )
+            slide.shapes.add_picture(io.BytesIO(logo_bytes), left + padding, top + padding, width=size - padding * 2, height=size - padding * 2)
             return
         except Exception:
             pass
 
-    # Fallback text
     tf = circle.text_frame
     tf.word_wrap = True
     p = tf.paragraphs[0]
@@ -272,12 +215,3 @@ def draw_logo_circle(slide, left, top, size, logo_bytes: bytes | None = None):
     run.font.bold = True
     run.font.color.rgb = rgb(RED)
     run.font.name = FONT_TITLE
-
-    p2 = tf.add_paragraph()
-    p2.alignment = PP_ALIGN.CENTER
-    run2 = p2.add_run()
-    run2.text = "EXPRESS"
-    run2.font.size = Pt(int(size.inches * 7))
-    run2.font.bold = True
-    run2.font.color.rgb = rgb(NAVY)
-    run2.font.name = FONT_TITLE
