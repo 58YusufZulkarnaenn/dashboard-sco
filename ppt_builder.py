@@ -381,7 +381,7 @@ def _preview_top_customer(rd, theme, num_fmt, segment_label, top_n, chart_type, 
             st.image(png)
         target = col_tbl
     else:
-        target = st
+        target = st.container() # <--- UDAH DIBENERIN DI SINI BRO
 
     if show_table:
         with target:
