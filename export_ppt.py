@@ -3,14 +3,15 @@ export_ppt.py
 Generator "Laporan Kinerja Bulanan SCO - KP Grand Taruma" dari data dashboard.
 
 Cara kerja:
-  - File PPT lama dipakai sebagai TEMPLATE (template_laporan.pptx).
-  - Desain, layout, logo, footer, posisi card/chart/tabel TIDAK diubah.
+  - File PPT (template_hexhive.pptx) dipakai sebagai TEMPLATE.
+  - Desain, layout, logo, posisi card/chart/tabel TIDAK diubah.
   - Yang diganti hanya isinya (angka, chart, tabel, kalimat insight) sesuai periode yang dipilih.
+  - Shape di template dicari lewat NAMA (!!title, !!kpi1, !!chart, !!table, !!note, !!meta, !!period).
+    Kalau ada nama shape yang tidak ketemu, export akan ERROR dengan pesan jelas
+    (bukan diam-diam menghasilkan PPT lama).
   - Slide "New Member" dan "Problem Solving" dikosongkan (diisi manual di PowerPoint).
   - Target revenue dibaca dari tabel `target` di dashboard_sco.db
         kolom: bulan (mis. '2026-11')  |  target_revenue (angka rupiah)
-
-Pemakaian dari app.py: lihat PATCH_app.py.
 """
 import calendar
 import copy
@@ -23,14 +24,13 @@ import pandas as pd
 from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 
+DEFAULT_TEMPLATE = "template_hexhive.pptx"
+
 # =====================================================================
 # KONFIGURASI (ubah di sini kalau nilai Payment_Method di database beda)
 # =====================================================================
-# Di KPI "Cash": Payment_Method yang mengandung salah satu kata ini dianggap e-Payment.
 EPAYMENT_KEYWORDS = ["E-PAY", "EPAY", "E PAY", "QRIS", "TRANSFER", "DEBIT", "CREDIT", "EDC", "WALLET"]
-# Di KPI "Cash": Payment_Method yang mengandung kata ini dianggap COD Ongkir.
 COD_KEYWORDS = ["COD"]
-# Nilai Customer yang dianggap "tidak ada customer"
 CUSTOMER_KOSONG = {"", "-", "(TIDAK DIISI)", "NAN", "NONE"}
 
 SEGMEN = ["Cash Basis", "Cashless", "COD Ongkir"]
@@ -89,10 +89,10 @@ class Period:
                          and self.end.month == self.start.month and self.end.day == last)
         s, e = self.start, self.end
         if self.is_month:
-            self.card = BULAN[s.month - 1]                       # November
-            self.short = self.card.upper()                       # NOVEMBER
-            self.long = f"{self.short} {s.year}"                 # NOVEMBER 2026
-            self.abbr = BULAN3[s.month - 1]                      # Nov
+            self.card = BULAN[s.month - 1]
+            self.short = self.card.upper()
+            self.long = f"{self.short} {s.year}"
+            self.abbr = BULAN3[s.month - 1]
         else:
             if (s.year, s.month) == (e.year, e.month):
                 rng = f"{s.day:02d}–{e.day:02d} {BULAN3[s.month - 1]}"
@@ -140,7 +140,7 @@ def prepare(df):
 
 
 def segment_mapping_preview(df):
-    """Tabel bantu buat ngecek mapping segmen (dipakai di expander app.py)."""
+    """Tabel bantu buat ngecek mapping segmen (dipakai di expander)."""
     d = prepare(df)
     return (d.groupby(["KPI", "Payment_Method", "_seg", "_sub"], dropna=False)
               .agg(Resi=("Revenue", "size"), Revenue=("Revenue", "sum"))
@@ -197,7 +197,7 @@ def target_for(target_df, p: Period):
 
 
 def load_target_df(db_path="dashboard_sco.db"):
-    """Baca tabel `target` dari SQLite. Kalau belum ada -> None (slide tetap jalan, angka target '-')."""
+    """Baca tabel `target` dari SQLite. Kalau belum ada -> None."""
     import sqlite3
     try:
         conn = sqlite3.connect(db_path, check_same_thread=False)
@@ -211,6 +211,9 @@ def load_target_df(db_path="dashboard_sco.db"):
 # =====================================================================
 # HELPER PPTX
 # =====================================================================
+_A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+
+
 def _set_par(par, text):
     runs = par.runs
     if runs:
@@ -220,10 +223,10 @@ def _set_par(par, text):
     else:
         r = par.add_run()
         r.text = text
-        end = par._p.find("{http://schemas.openxmlformats.org/drawingml/2006/main}endParaRPr")
+        end = par._p.find(_A + "endParaRPr")
         if end is not None:
             rpr = copy.deepcopy(end)
-            rpr.tag = "{http://schemas.openxmlformats.org/drawingml/2006/main}rPr"
+            rpr.tag = _A + "rPr"
             r._r.insert(0, rpr)
 
 
@@ -254,14 +257,12 @@ def set_table(shape, rows, has_total=True, header=None):
     trs = tbl._tbl.tr_lst
     n_body_now = len(trs) - 1 - (1 if has_total else 0)
     n_body_new = len(rows) - (1 if has_total else 0)
-    # tambah baris
     while n_body_now < n_body_new:
         src = trs[1 + n_body_now - 2] if n_body_now >= 2 else trs[n_body_now]   # jaga pola zebra
         new = copy.deepcopy(src)
         trs[n_body_now].addnext(new)
         trs = tbl._tbl.tr_lst
         n_body_now += 1
-    # kurangi baris
     while n_body_now > n_body_new:
         trs[n_body_now].getparent().remove(trs[n_body_now])
         trs = tbl._tbl.tr_lst
@@ -288,24 +289,65 @@ def set_chart_title(shape, text):
         _set_par(ch.chart_title.text_frame.paragraphs[0], text)
 
 
+# ---- pencarian shape berdasarkan NAMA (template hexhive) --------------
+MISSING = []
+
+
 def shapes_named(slide, name):
     return [s for s in slide.shapes if s.name == name]
 
 
-def cards(slide):
-    cs = [s for s in slide.shapes if s.name == "Card"]
-    return sorted(cs, key=lambda s: (round(s.top / 150000), s.left))
+def maybe(slide, name):
+    """Cari shape; boleh tidak ada (tidak dianggap error)."""
+    r = shapes_named(slide, name)
+    return r[0] if r else None
 
 
 def one(slide, name):
+    """Cari shape; kalau tidak ada dicatat -> export di-stop dengan pesan jelas di akhir."""
     r = shapes_named(slide, name)
-    return r[0] if r else None
+    if not r:
+        MISSING.append(f"slide '{slide_title(slide)}': shape '{name}'")
+        return _Dummy()
+    return r[0]
+
+
+class _Dummy:
+    """Pengganti shape yang hilang supaya proses tetap jalan sampai pesan error dikumpulkan."""
+    def __getattr__(self, _):
+        return self
+
+    def __call__(self, *a, **k):
+        return self
+
+    def __iter__(self):
+        return iter([])
+
+    def __len__(self):
+        return 0
+
+    def __getitem__(self, _):
+        return self
+
+
+def slide_title(slide):
+    t = maybe(slide, "!!title")
+    return t.text_frame.text.strip() if t is not None else "(tanpa judul)"
+
+
+def cards(slide):
+    """Card KPI: !!kpi1, !!kpi2, ... diurutkan sesuai nomor."""
+    cs = [s for s in slide.shapes if re.fullmatch(r"!!kpi\d+", s.name)]
+    cs.sort(key=lambda s: int(s.name[5:]))
+    if not cs:
+        MISSING.append(f"slide '{slide_title(slide)}': shape '!!kpi1' dst (card KPI)")
+    return cs
 
 
 def find_slide(prs, prefix):
     exact = prefix == "TOP 20 CUSTOMER CASH"   # biar tidak ketuker dengan "...CASHLESS"
     for s in prs.slides:
-        t = one(s, "TextBox 5")
+        t = maybe(s, "!!title")
         if t is None:
             continue
         txt = t.text_frame.text.strip().upper()
@@ -321,7 +363,7 @@ def alasan_achievement(a_cur, a_prev, g_real, g_target):
     if a_prev is None or g_real is None or g_target is None:
         return ""
     if abs(a_cur - a_prev) < 0.0005:
-        return "Achievement relatif sama dengan periode pembanding."
+        return " achievement relatif sama dengan periode pembanding."
     naik = a_cur > a_prev
     if g_real < 0 and g_target < 0:
         why = ("penurunan realisasi lebih kecil dari penurunan target" if naik
@@ -340,16 +382,17 @@ def alasan_achievement(a_cur, a_prev, g_real, g_target):
 # =====================================================================
 # BUILDER UTAMA
 # =====================================================================
-def build_report_pptx(df, start, end, template_path="template_laporan.pptx",
+def build_report_pptx(df, start, end, template_path=DEFAULT_TEMPLATE,
                       prev_range=None, target_df=None):
     """
     df          : DataFrame transaksi (SEMUA KPI, tanpa filter SCO), kolom: Date, SCO, KPI, Revenue,
                   Customer, Payment_Method.
     start, end  : rentang periode laporan (date/Timestamp).
-    prev_range  : (start, end) pembanding; None -> otomatis.
+    prev_range  : (start, end) pembanding; None -> otomatis (bulan sebelumnya).
     target_df   : DataFrame tabel `target` (bulan, target_revenue) atau None.
     return      : bytes file .pptx
     """
+    MISSING.clear()
     d = prepare(df)
     cur_p = Period(start, end)
     prv_p = Period(*prev_range) if prev_range else default_prev(cur_p)
@@ -366,18 +409,15 @@ def build_report_pptx(df, start, end, template_path="template_laporan.pptx",
 
     prs = Presentation(template_path)
 
-    # ---------- subtitle, nomor slide, cover ----------
+    # ---------- footer (!!meta) & cover (!!period) di semua slide ----------
     subtitle = f"KP GRAND TARUMA  |  {cur_p.long} (PEMBANDING {prv_p.long})"
-    for i, s in enumerate(prs.slides, start=1):
-        sub = one(s, "TextBox 6")
-        if sub is not None:
-            set_lines(sub, [subtitle])
-        nomor = one(s, "TextBox 9")
-        if nomor is not None:
-            set_lines(nomor, [f"{i:02d}"])
-        t3 = one(s, "Text 3")
-        if t3 is not None and t3.text_frame.text.strip().upper().startswith("PERIODE"):
-            set_lines(t3, [f"Periode {cur_p.long}"])
+    for s in prs.slides:
+        meta = maybe(s, "!!meta")
+        if meta is not None:
+            set_lines(meta, [subtitle])
+        per = maybe(s, "!!period")
+        if per is not None:
+            set_lines(per, [f"Periode {cur_p.long}"])
 
     # ---------- 1. TARGET VS REALISASI ----------
     s = find_slide(prs, "REVENUE VS TARGET – SUMMARY")
@@ -393,10 +433,10 @@ def build_report_pptx(df, start, end, template_path="template_laporan.pptx",
                            f"{'Surplus' if sel >= 0 else 'Kurang'} Rp {num(abs(sel))}"])
         else:
             set_lines(c3, ["Achievement vs Target", "-", "Target belum diisi di database"])
-        set_chart(one(s, "Chart"), [prv_p.card, cur_p.card], [
+        set_chart(one(s, "!!chart"), [prv_p.card, cur_p.card], [
             ("Target", [round(T_prv / 1e6, 3) if T_prv else None, round(T_cur / 1e6, 3) if T_cur else None]),
             ("Realisasi", [round(P["rev"] / 1e6, 3), round(C["rev"] / 1e6, 3)])])
-        set_table(one(s, "Tabel Target vs Realisasi"), [
+        set_table(one(s, "!!table"), [
             ["Target", num(T_prv) if T_prv else "-", num(T_cur) if T_cur else "-"],
             ["Realisasi", num(P["rev"]), num(C["rev"])],
             ["Selisih", num(P["rev"] - T_prv) if T_prv else "-", num(sel) if T_cur else "-"],
@@ -411,7 +451,7 @@ def build_report_pptx(df, start, end, template_path="template_laporan.pptx",
             lines = [k1] + ([f"Dibanding {prv_p.card},{alasan}"] if alasan else [])
         else:
             lines = ["Target revenue belum diisi di database (tabel `target`), jadi achievement belum bisa dihitung."]
-        set_lines(one(s, "TextBox 18"), lines)
+        set_lines(one(s, "!!note"), lines)
 
     # ---------- 2. HARIAN KUMULATIF ----------
     s = find_slide(prs, "REVENUE VS TARGET – TOTALLY")
@@ -423,8 +463,8 @@ def build_report_pptx(df, start, end, template_path="template_laporan.pptx",
         pace = [(T_cur * (i + 1) / n) if T_cur else None for i in range(n)]
         multi_bulan = days[0].month != days[-1].month
         cats = [f"{x.day}/{x.month}" if multi_bulan else str(x.day) for x in days]
-        set_chart_title(one(s, "Chart"), f"Revenue kumulatif {cur_p.card} vs pace target (Rp juta)")
-        set_chart(one(s, "Chart"), cats, [
+        set_chart_title(one(s, "!!chart"), f"Revenue kumulatif {cur_p.card} vs pace target (Rp juta)")
+        set_chart(one(s, "!!chart"), cats, [
             ("Realisasi kumulatif", [round(v / 1e6, 4) for v in cum]),
             ("Target (pace linier)", [round(v / 1e6, 4) if v is not None else None for v in pace])])
         card = cards(s)[0]
@@ -438,7 +478,6 @@ def build_report_pptx(df, start, end, template_path="template_laporan.pptx",
                 set_lines(card, ["Target tercapai pada", "Belum tercapai", f"Kumulatif {rp_jt(cum.iloc[-1])}"])
         else:
             set_lines(card, ["Target tercapai pada", "-", "Target belum diisi"])
-        # tabel mingguan
         chunks = [days[i:i + 7] for i in range(0, n, 7)]
         if len(chunks) > 4:
             chunks = chunks[:3] + [sum(chunks[3:], [])]
@@ -448,33 +487,33 @@ def build_report_pptx(df, start, end, template_path="template_laporan.pptx",
             vs = rv / (T_cur * len(ch) / n) if T_cur else None
             rows.append([f"Minggu {k} ({ch[0].day}–{ch[-1].day})", num(rv / 1e6, 1), pct(vs, 0) if vs else "-"])
         rows.append(["Total", num(C["rev"] / 1e6, 1), pct(C["rev"] / T_cur, 0) if T_cur else "-"])
-        set_table(one(s, "Tabel Mingguan"), rows)
+        set_table(one(s, "!!table"), rows)
         aktif = daily[daily > 0]
         if len(aktif):
             hi, lo = aktif.idxmax(), aktif.idxmin()
             f = lambda x: f"{x.day} {BULAN3[x.month - 1]}"
-            set_lines(one(s, "TextBox 16"), [f"Hari tertinggi: {f(hi)} ({rp_jt(aktif[hi], 2)}).",
-                                             f"Hari terendah: {f(lo)} ({rp_jt(aktif[lo], 2)})."])
+            set_lines(one(s, "!!note"), [f"Hari tertinggi: {f(hi)} ({rp_jt(aktif[hi], 2)}).",
+                                         f"Hari terendah: {f(lo)} ({rp_jt(aktif[lo], 2)})."])
 
     # ---------- 3. PERTUMBUHAN ----------
     s = find_slide(prs, "PERTUMBUHAN REVENUE")
     if s is not None:
         label_g = "Pertumbuhan MoM" if both_month else "Pertumbuhan vs Pembanding"
-        set_lines(one(s, "TextBox 5"), [(f"PERTUMBUHAN REVENUE – {prv_p.short} KE {cur_p.short} (MoM)" if both_month
-                                      else "PERTUMBUHAN REVENUE – PEMBANDING KE PERIODE")])
+        set_lines(one(s, "!!title"), [(f"Pertumbuhan Revenue – {prv_p.card} ke {cur_p.card} (MoM)" if both_month
+                                      else "Pertumbuhan Revenue – Pembanding ke Periode")])
         c1, c2, c3 = cards(s)[:3]
         set_lines(c1, [f"Revenue {prv_p.card}", rp(P["rev"])])
         set_lines(c2, [f"Revenue {cur_p.card}", rp(C["rev"])])
         beda = C["rev"] - P["rev"]
         set_lines(c3, [label_g, pct(g_rev, sign=True), f"Selisih {selisih_rp(beda)}"])
-        set_chart_title(one(s, "Chart"), f"Revenue {prv_p.abbr} vs {cur_p.abbr} (Rp juta)")
-        set_chart(one(s, "Chart"), ["Total"] + SEGMEN, [
+        set_chart_title(one(s, "!!chart"), f"Revenue {prv_p.abbr} vs {cur_p.abbr} (Rp juta)")
+        set_chart(one(s, "!!chart"), ["Total"] + SEGMEN, [
             (prv_p.abbr, [round(x / 1e6, 4) for x in [P["rev"]] + [P["seg_rev"][g] for g in SEGMEN]]),
             (cur_p.abbr, [round(x / 1e6, 4) for x in [C["rev"]] + [C["seg_rev"][g] for g in SEGMEN]])])
         rows = [[g, num(P["seg_rev"][g]), num(C["seg_rev"][g]), pct(growth(C["seg_rev"][g], P["seg_rev"][g]), sign=True)]
                 for g in SEGMEN]
         rows.append(["Total", num(P["rev"]), num(C["rev"]), pct(g_rev, sign=True)])
-        set_table(one(s, "Tabel Growth"), rows, header=["Segmen", prv_p.card, cur_p.card, "Growth"])
+        set_table(one(s, "!!table"), rows, header=["Segmen", prv_p.card, cur_p.card, "Growth"])
         g_ship, g_avg = growth(C["ship"], P["ship"]), growth(C["avg"], P["avg"])
         l1 = f"Jumlah shipment: {num(P['ship'])} → {num(C['ship'])} ({pct(g_ship, sign=True)})."
         if g_avg is not None and abs(g_avg) <= 0.03:
@@ -484,14 +523,14 @@ def build_report_pptx(df, start, end, template_path="template_laporan.pptx",
         else:
             l2 = (f"Rata-rata revenue/shipment berubah {pct(g_avg, sign=True)}: Rp {num(P['avg'])} → Rp {num(C['avg'])}, "
                   f"jadi perubahan revenue dipengaruhi nilai per shipment (tarif/mix layanan), bukan hanya volume.")
-        set_lines(one(s, "TextBox 18"), [l1, l2])
+        set_lines(one(s, "!!note"), [l1, l2])
 
     # ---------- 4. SEGMEN ----------
     s = find_slide(prs, "BREAKDOWN REVENUE PER SEGMEN")
     if s is not None:
-        set_lines(one(s, "TextBox 5"), [f"BREAKDOWN REVENUE PER SEGMEN – {cur_p.short}"])
-        set_chart_title(one(s, "Chart"), f"Kontribusi revenue {cur_p.card}")
-        set_chart(one(s, "Chart"), SEGMEN, [(f"Revenue {cur_p.abbr}", [round(C["seg_rev"][g] / 1e6, 4) for g in SEGMEN])])
+        set_lines(one(s, "!!title"), [f"Breakdown Revenue per Segmen – {cur_p.card}"])
+        set_chart_title(one(s, "!!chart"), f"Kontribusi revenue {cur_p.card}")
+        set_chart(one(s, "!!chart"), SEGMEN, [(f"Revenue {cur_p.abbr}", [round(C["seg_rev"][g] / 1e6, 4) for g in SEGMEN])])
         tot, tship = C["rev"], C["ship"]
 
         def row(label, rv, sh):
@@ -502,7 +541,7 @@ def build_report_pptx(df, start, end, template_path="template_laporan.pptx",
                 row("Cashless", C["seg_rev"]["Cashless"], C["seg_ship"]["Cashless"]),
                 row("COD Ongkir", C["seg_rev"]["COD Ongkir"], C["seg_ship"]["COD Ongkir"]),
                 row("Total", tot, tship)]
-        set_table(one(s, "Tabel Segmen"), rows)
+        set_table(one(s, "!!table"), rows)
         lines = ["Cash Basis = pembayaran Cash + e-Payment (tanpa COD Ongkir)."]
         cl = {k: v for k, v in C["sub_rev"].items() if k not in ("Cash", "e-Payment", "COD Ongkir")}
         if cl and C["seg_rev"]["Cashless"] > 0:
@@ -511,7 +550,7 @@ def build_report_pptx(df, start, end, template_path="template_laporan.pptx",
         else:
             lines.append("Tidak ada transaksi Cashless pada periode ini.")
         lines.append(f"COD Ongkir: {num(C['seg_ship']['COD Ongkir'])} shipment, {rp(C['seg_rev']['COD Ongkir'])}.")
-        set_lines(one(s, "TextBox 15"), lines)
+        set_lines(one(s, "!!note"), lines)
 
     # ---------- 5. PRODUKTIVITAS SCO ----------
     s = find_slide(prs, "PRODUCTIVITY")
@@ -527,16 +566,16 @@ def build_report_pptx(df, start, end, template_path="template_laporan.pptx",
         set_lines(c2, ["Rata-rata Entry per Hari", num(C["ship"] / cur_p.days),
                        f"{prv_p.card} {num(P['ship'] / prv_p.days)} / hari"])
         set_lines(c3, ["Entry per SCO (rata-rata)", num(C["ship"] / aktif) if aktif else "-", f"{aktif} SCO aktif"])
-        set_chart(one(s, "Chart"), sco_list, [(prv_p.abbr, [int(x) for x in e_p]), (cur_p.abbr, [int(x) for x in e_c])])
+        set_chart(one(s, "!!chart"), sco_list, [(prv_p.abbr, [int(x) for x in e_p]), (cur_p.abbr, [int(x) for x in e_c])])
         rows = [[sc, num(e_p[sc]), num(e_c[sc]), pct(growth(e_c[sc], e_p[sc]), 0, sign=True),
                  f"{num(r_c[sc] / 1000)} rb", num(e_c[sc] / cur_p.days)] for sc in sco_list]
         rows.append(["Total", num(P["ship"]), num(C["ship"]), pct(growth(C["ship"], P["ship"]), 0, sign=True),
                      f"{num(C['rev'] / 1000)} rb", num(C["ship"] / cur_p.days)])
-        set_table(one(s, "Tabel SCO"), rows, header=["SCO", f"Entry {prv_p.abbr}", f"Entry {cur_p.abbr}", "Δ",
-                                                       f"Revenue {cur_p.abbr}", "Entry/hari"])
+        set_table(one(s, "!!table"), rows, header=["SCO", f"Entry {prv_p.abbr}", f"Entry {cur_p.abbr}", "Δ",
+                                                    f"Revenue {cur_p.abbr}", "Entry/hari"])
         if len(sco_list) and r_c.max() > 0:
             hi, lo = r_c.idxmax(), r_c.idxmin()
-            set_lines(one(s, "TextBox 18"), [f"Revenue tertinggi {cur_p.card}: {hi} ({rp_jt(r_c[hi])}); terendah: {lo} ({rp_jt(r_c[lo])})."])
+            set_lines(one(s, "!!note"), [f"Revenue tertinggi {cur_p.card}: {hi} ({rp_jt(r_c[hi])}); terendah: {lo} ({rp_jt(r_c[lo])})."])
 
     # ---------- 6. NEW MEMBER (kosong, diisi manual) ----------
     s = find_slide(prs, "PENCAPAIAN NEW MEMBER")
@@ -544,13 +583,13 @@ def build_report_pptx(df, start, end, template_path="template_laporan.pptx",
         c1, c2 = cards(s)[:2]
         set_lines(c1, [f"Total New Member {cur_p.card}", "-", f"{prv_p.card}: isi manual"])
         set_lines(c2, [f"Total 2 Periode ({prv_p.abbr} + {cur_p.abbr})", "-", "Isi manual"])
-        set_chart(one(s, "Chart"), sco_list, [(prv_p.card, [0] * len(sco_list)), (cur_p.card, [0] * len(sco_list))])
+        set_chart(one(s, "!!chart"), sco_list, [(prv_p.card, [0] * len(sco_list)), (cur_p.card, [0] * len(sco_list))])
         rows = [[sc, "", "", ""] for sc in sco_list] + [["Total", "", "", ""]]
-        set_table(one(s, "Tabel New Member"), rows, header=["SCO", prv_p.card, cur_p.card, "Δ"])
-        set_lines(one(s, "TextBox 18"), ["Isi data & insight new member secara manual (klik chart > Edit Data untuk mengisi grafik)."])
+        set_table(one(s, "!!table"), rows, header=["SCO", prv_p.card, cur_p.card, "Δ"])
+        set_lines(one(s, "!!note"), ["Isi data & insight new member secara manual (klik chart > Edit Data untuk mengisi grafik)."])
 
     # ---------- 7 & 8. TOP 20 ----------
-    def top20_slide(prefix, kpi_key, kpi_label, tbl_name):
+    def top20_slide(prefix, kpi_key, kpi_label):
         s = find_slide(prs, prefix)
         if s is None:
             return None
@@ -569,7 +608,7 @@ def build_report_pptx(df, start, end, template_path="template_laporan.pptx",
                          pct(r["rev"] / tot_kpi if tot_kpi else 0)])
         if not rows:
             rows = [["1", "(tidak ada data customer)", "", "", "", "", ""]]
-        set_table(one(s, tbl_name), rows, has_total=False,
+        set_table(one(s, "!!table"), rows, has_total=False,
                   header=["No", "Customer", f"Rev {prv_p.abbr}", f"Rev {cur_p.abbr}", "Growth", "Shpmt", "Share"])
         top_sum, top5 = float(g["rev"].sum()), float(g["rev"].head(5).sum())
         n_c, n_p = int(cc["Customer"].nunique()), int(p_[p_["_cust_ok"]]["Customer"].nunique())
@@ -577,20 +616,17 @@ def build_report_pptx(df, start, end, template_path="template_laporan.pptx",
         set_lines(k1, ["Total Top 20", rp_jt(top_sum), f"{num(top_sum / tot_kpi * 100 if tot_kpi else 0, 1)}% dari revenue {kpi_label}"])
         set_lines(k2, [f"Customer aktif {cur_p.abbr}", num(n_c), f"{prv_p.card}: {num(n_p)}"])
         set_lines(k3, ["Top 5 customer", f"{num(top5 / tot_kpi * 100 if tot_kpi else 0, 1)}%", f"dari revenue {kpi_label.title()}"])
-        set_lines(one(s, "TextBox 17"), [f'Growth = Rev {cur_p.abbr} vs Rev {prv_p.abbr}; "Baru" = belum bertransaksi di {prv_p.card}.'])
+        set_lines(one(s, "!!note"), [f'Growth = Rev {cur_p.abbr} vs Rev {prv_p.abbr}; "Baru" = belum bertransaksi di {prv_p.card}.'])
         return {"share": top_sum / tot_kpi if tot_kpi else 0, "n_c": n_c}
 
-    top_cashless = top20_slide("TOP 20 CUSTOMER CASHLESS", "cashless", "CASHLESS", "Tabel Top 20 CASHLESS")
-    top_cash = top20_slide("TOP 20 CUSTOMER CASH", "cash", "CASH", "Tabel Top 20 CASH")
-    if top_cash is None:   # fallback kalau slide Cashless belum ke-match duluan
-        pass
+    top20_slide("TOP 20 CUSTOMER CASHLESS", "cashless", "CASHLESS")
+    top_cash = top20_slide("TOP 20 CUSTOMER CASH", "cash", "CASH")
 
     # ---------- 9. HIGHLIGHT ----------
     s = find_slide(prs, "HIGHLIGHT")
     if s is not None:
         cs = cards(s)
         items = []
-        # 1. achievement
         if T_cur:
             ach = C["rev"] / T_cur
             sel = C["rev"] - T_cur
@@ -598,12 +634,10 @@ def build_report_pptx(df, start, end, template_path="template_laporan.pptx",
                           f"Realisasi {rp_jt(C['rev'])} vs target {rp_jt(T_cur)}, {'surplus' if sel >= 0 else 'kurang'} {rp_jt(abs(sel))}."])
         else:
             items.append(["Achievement target", "-", "Target belum diisi di database."])
-        # 2. revenue vs pembanding
         g_ship, g_avg = growth(C["ship"], P["ship"]), growth(C["avg"], P["avg"])
         stab = "stabil" if (g_avg is not None and abs(g_avg) <= 0.03) else f"berubah {pct(g_avg, sign=True)}"
         items.append([f"Revenue vs {prv_p.card}", pct(g_rev, sign=True),
                       f"{'Turun' if (g_rev or 0) < 0 else 'Naik'} dari {rp_jt(P['rev'])}; shipment {pct(g_ship, sign=True)} dan rata-rata Rp/shipment {stab}."])
-        # 3 & 4. segmen
         gs = {g: growth(C["seg_rev"][g], P["seg_rev"][g]) for g in SEGMEN}
         valid = {g: v for g, v in gs.items() if v is not None}
         naik = {g: v for g, v in valid.items() if v > 0}
@@ -617,7 +651,7 @@ def build_report_pptx(df, start, end, template_path="template_laporan.pptx",
             items.append(["Tidak ada segmen naik", "-", "Semua segmen turun / tidak berubah dibanding pembanding."])
         if turun:
             worst = min(turun, key=turun.get)
-            # penyebab: sub-segmen dengan penurunan rupiah terbesar di segmen itu
+
             def subs(df_):
                 x = df_[df_["_seg"] == worst]
                 return x.groupby("_sub")["Revenue"].sum().to_dict()
@@ -633,7 +667,6 @@ def build_report_pptx(df, start, end, template_path="template_laporan.pptx",
             items.append([f"{worst} turun", pct(turun[worst], sign=True), desc])
         else:
             items.append(["Tidak ada segmen turun", "-", "Semua segmen naik / tidak berubah dibanding pembanding."])
-        # 5. konsentrasi top 20 cash
         if top_cash:
             sh = top_cash["share"]
             risk = "rendah" if sh < 0.30 else ("sedang" if sh < 0.50 else "tinggi")
@@ -642,7 +675,6 @@ def build_report_pptx(df, start, end, template_path="template_laporan.pptx",
                           f"({num(top_cash['n_c'])} customer aktif), risiko konsentrasi {risk}."])
         else:
             items.append(["Top 20 Customer Cash", "-", "Tidak ada data customer."])
-        # 6. hari tertinggi
         daily2 = cur_df.groupby("_day")["Revenue"].sum()
         daily2 = daily2[daily2 > 0]
         if len(daily2):
@@ -659,9 +691,15 @@ def build_report_pptx(df, start, end, template_path="template_laporan.pptx",
     # ---------- 10. PROBLEM SOLVING (kosong, diisi manual) ----------
     s = find_slide(prs, "PROBLEM SOLVING")
     if s is not None:
-        tshape = one(s, "Tabel Problem Solving")
-        n_body = len(tshape.table.rows) - 1
-        set_table(tshape, [[str(i), "", "", ""] for i in range(1, n_body + 1)], has_total=False)
+        tshape = one(s, "!!table")
+        if not isinstance(tshape, _Dummy):
+            n_body = len(tshape.table.rows) - 1
+            set_table(tshape, [[str(i), "", "", ""] for i in range(1, n_body + 1)], has_total=False)
+
+    # ---------- pengaman: jangan diam-diam keluarin PPT lama ----------
+    if MISSING:
+        raise ValueError("Template tidak cocok dengan kode export. Shape berikut tidak ditemukan: "
+                         + "; ".join(sorted(set(MISSING))))
 
     buf = io.BytesIO()
     prs.save(buf)
