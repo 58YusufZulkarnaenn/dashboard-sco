@@ -420,6 +420,7 @@ def build_report_pptx(df, start, end, template_path=DEFAULT_TEMPLATE,
     g_rev = growth(C["rev"], P["rev"])
 
     prs = Presentation(template_path)
+    purge_old_extras(prs)   # buang slide tambahan sisa export lama di template
 
     # ---------- footer (!!meta) & cover (!!period) di semua slide ----------
     subtitle = f"KP GRAND TARUMA  |  {cur_p.long} (PEMBANDING {prv_p.long})"
@@ -1373,6 +1374,22 @@ _EXTRA_PLAN = [
     ("Customer baru vs hilang", _x_churn, "TOP 20 CUSTOMER CASHLESS", "top20cash"),
     ("Top destinasi", _x_destinasi, "TOP 20 CUSTOMER CASHLESS", "prod"),
 ]
+
+
+# Judul 8 slide tambahan. Kalau template ternyata sudah berisi slide-slide ini (mis. template dibuat dari
+# hasil export lama), slide lama itu DIBUANG dulu supaya tidak tersisa teks bulan lama (mis. "November").
+_EXTRA_TITLE_PREFIX = ("TREN REVENUE BULANAN", "LAYANAN & METODE PEMBAYARAN", "ASURANSI PENGIRIMAN",
+                       "HARI MASUK & PRODUKTIVITAS", "KONTRIBUSI REVENUE PER SCO", "POLA OPERASIONAL",
+                       "CUSTOMER BARU VS HILANG", "TOP DESTINASI PENGIRIMAN")
+
+
+def purge_old_extras(prs):
+    for s in list(prs.slides):
+        t = maybe(s, "!!title", "TextBox 5")
+        if t is not None and t.text_frame.text.strip().upper().startswith(_EXTRA_TITLE_PREFIX):
+            _drop_slide(prs, s)
+    # nomor nama part slide dirapikan lagi, kalau tidak slide baru bisa bentrok nama dengan slide yang tersisa
+    prs.part.rename_slide_parts([x.rId for x in prs.slides._sldIdLst])
 
 
 def build_extra_slides(prs, X):
