@@ -12,8 +12,8 @@ Cara kerja:
   - Slide "New Member" dan "Problem Solving" dikosongkan (diisi manual di PowerPoint).
   - Ada 8 slide TAMBAHAN (tren bulanan, layanan & pembayaran, asuransi, hari masuk SCO, kontribusi SCO,
     pola hari/jam, customer baru vs hilang, top destinasi). Dibuat dengan menduplikasi slide template yang
-    sudah ada, jadi desainnya ikut template yang dipilih. Kalau ada yang gagal, slide itu dilewati dan
-    alasannya masuk ke `WARNINGS` (ditampilkan di halaman PPT Report).
+    sudah ada, jadi desainnya (termasuk transisi Morph) ikut template yang dipilih. Kalau ada yang gagal,
+    slide itu dilewati dan alasannya masuk ke `WARNINGS` (ditampilkan di halaman PPT Report).
   - Target revenue dibaca dari tabel `target` di dashboard_sco.db
         kolom: bulan (mis. '2026-11')  |  target_revenue (angka rupiah)
 """
@@ -727,8 +727,8 @@ def build_report_pptx(df, start, end, template_path=DEFAULT_TEMPLATE,
 # SLIDE TAMBAHAN (8 slide baru, dibuat dengan menduplikasi slide template yang sudah ada)
 # ---------------------------------------------------------------------
 # Prinsip:
-#   - Slide lama TIDAK diubah/dihapus. Slide baru = salinan slide lama (desain, logo, warna ikut template
-#     yang dipilih, jadi otomatis jalan di semua template) lalu isinya diganti.
+#   - Slide lama TIDAK diubah/dihapus. Slide baru = salinan slide lama (desain, logo, warna, transisi Morph
+#     ikut template yang dipilih, jadi otomatis jalan di semua template) lalu isinya diganti.
 #   - Kalau satu slide tambahan gagal dibuat, slide itu dilewati + muncul peringatan di WARNINGS,
 #     slide lain & slide lama tetap jadi (export tidak ikut gagal).
 # =====================================================================
@@ -736,6 +736,9 @@ from pptx.opc.constants import RELATIONSHIP_TYPE as _RT
 from pptx.parts.chart import ChartPart as _ChartPart
 from pptx.dml.color import RGBColor as _RGB
 from pptx.oxml.ns import qn as _qn
+
+# namespace markup-compatibility: Morph disimpan PowerPoint sebagai <mc:AlternateContent>
+_MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
 
 WARNINGS = []
 
@@ -771,6 +774,36 @@ def _clone_chart_part(old):
     return new
 
 
+def _is_transition_el(el):
+    """True kalau elemen adalah transisi: <p:transition> biasa, atau <mc:AlternateContent> yang membungkusnya (Morph)."""
+    if el.tag == _qn("p:transition"):
+        return True
+    if el.tag == _MC + "AlternateContent":
+        return el.find(".//" + _qn("p:transition")) is not None
+    return False
+
+
+def _copy_transition(src, new):
+    """Salin transisi (termasuk Morph) dari slide sumber ke slide baru."""
+    trans = None
+    for el in src._element:
+        if _is_transition_el(el):
+            trans = el
+            break
+    if trans is None:
+        return
+    # buang transisi bawaan slide baru kalau ada
+    for el in list(new._element):
+        if _is_transition_el(el):
+            new._element.remove(el)
+    clone = copy.deepcopy(trans)
+    # urutan skema slide: cSld -> clrMapOvr -> transition -> timing
+    anchor = new._element.find(_qn("p:clrMapOvr"))
+    if anchor is None:
+        anchor = new._element.cSld
+    anchor.addnext(clone)
+
+
 def clone_slide(prs, src):
     new = prs.slides.add_slide(src.slide_layout)
     for shp in list(new.shapes):
@@ -798,6 +831,7 @@ def clone_slide(prs, src):
         for k, v in list(el.attrib.items()):
             if k.startswith(rns) and v in rid_map:
                 el.set(k, rid_map[v])
+    _copy_transition(src, new)   # salin transisi Morph dari slide sumber
     return new
 
 
