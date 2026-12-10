@@ -323,7 +323,7 @@ def add_custom_css():
         margin: .1rem 0 1.65rem;
         border-radius: 17px;
         background-size: cover;
-        background-position: center 58%;
+        background-position: center 80%; /* dikembalikan ke crop foto asli dashboard */
         border: 1px solid rgba(255,255,255,.22);
         box-shadow: 0 12px 30px rgba(25,43,36,.13);
         overflow: hidden;
