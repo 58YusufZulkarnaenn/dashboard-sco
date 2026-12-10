@@ -14,7 +14,7 @@ import streamlit as st
 
 from export_ppt import (
     build_report_pptx, load_target_df, segment_mapping_preview,
-    default_prev, target_for, Period,
+    default_prev, target_for, Period, WARNINGS,
 )
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -51,7 +51,9 @@ def _month_range(p):
 def render_ppt_report_page(df_global):
     st.title("📊 PPT Report Generator")
     st.caption("Pilih periode, klik tombol, download. Desain mengikuti template yang dipilih (folder templates/). "
-               "Slide New Member & Problem Solving dikosongkan buat diisi manual di PowerPoint.")
+               "Slide New Member & Problem Solving dikosongkan buat diisi manual di PowerPoint. "
+               "Slide tambahan (tren bulanan, layanan, asuransi, hari masuk SCO, pola jam, customer baru/hilang, "
+               "destinasi, dst) otomatis ikut dibuat.")
 
     if df_global is None or df_global.empty:
         st.error("Data kosong.")
@@ -162,11 +164,14 @@ def render_ppt_report_page(df_global):
                     df, start, end, template_path=TEMPLATE_PATH,
                     prev_range=prev_range, target_df=final_target)
                 st.session_state["ppt_key"] = key
+                st.session_state["ppt_warn"] = list(WARNINGS)
                 st.success("✅ PPTX siap, silakan download.")
             except Exception as e:
                 st.error(f"Gagal bikin PPT: {e}")
 
     if st.session_state.get("ppt_key") == key and "ppt_bytes" in st.session_state:
+        for w in st.session_state.get("ppt_warn", []):
+            st.warning(f"ℹ️ {w}")
         st.download_button(
             "📥 Download PPTX", data=st.session_state["ppt_bytes"],
             file_name=f"Laporan_Kinerja_KP_Grand_Taruma_{start.date()}_{end.date()}_{tpl_name.replace(' ', '_')}.pptx",
