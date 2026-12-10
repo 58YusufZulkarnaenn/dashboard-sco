@@ -19,150 +19,219 @@ from ppt_builder import render_ppt_report_page
 st.set_page_config(page_title="Dashboard SCO", page_icon="📦", layout="wide")
 
 # ------------------------------------------
-# PALET WARNA BRAND (dipakai konsisten di semua chart)
+# PALET WARNA JNE-INSPIRED (navy, blue, dan red yang terukur)
 # ------------------------------------------
-BRAND_TEAL = "#64ffda"
-BRAND_TEAL_DARK = "#0f9b8e"
-BRAND_GOLD = "#ffd166"
-BRAND_CYAN = "#00b4d8"
-BRAND_WHITE = "#ffffff"
+# Navy menjadi fondasi, biru untuk elemen utama, dan merah hanya sebagai aksen.
+# Nama konstanta BRAND_* lama dipertahankan agar seluruh chart existing tetap kompatibel.
+JNE_NAVY = "#0B2238"
+JNE_BLUE = "#17699F"
+JNE_BLUE_LIGHT = "#63A9D8"
+JNE_RED = "#D65A66"
+JNE_RED_LIGHT = "#E58A91"
+JNE_TEXT_MUTED = "#B5C7D8"
 
-# Palet kategorikal (dipakai utk chart per-SCO, per-layanan, dll)
-BRAND_CATEGORICAL = [BRAND_TEAL, BRAND_GOLD, BRAND_CYAN, "#0096c7", "#48cae4", "#ffe066", "#80ffdb", "#ade8f4"]
+BRAND_TEAL = JNE_BLUE_LIGHT
+BRAND_TEAL_DARK = JNE_BLUE
+BRAND_GOLD = JNE_RED
+BRAND_CYAN = "#3989BE"
+BRAND_WHITE = "#F7FAFC"
 
-# Palet sequential/gradient (dipakai utk chart yang di-rank by value, ex: Top Customer)
-BRAND_SEQUENTIAL = ["#0f9b8e", "#14b8a6", "#2dd4bf", "#5eead4", "#99f6e4", "#64ffda"]
-BRAND_SEQUENTIAL_GOLD = ["#7a5c00", "#b8860b", "#daa520", "#e8b923", "#ffd166", "#ffe699"]
+# Palet kategorikal: dominan biru, dengan merah sebagai pembeda seperlunya.
+BRAND_CATEGORICAL = [
+    "#287DB2", "#D65A66", "#6EA7CF", "#A8C8DF",
+    "#87434D", "#438DBB", "#E18B92", "#91AFC3"
+]
+
+# Gradasi biru untuk ranking revenue dan gradasi merah untuk ranking sekunder.
+BRAND_SEQUENTIAL = ["#0B4A73", "#155F8E", "#2278A9", "#438FBB", "#70AED0", "#B4D8EB"]
+BRAND_SEQUENTIAL_GOLD = ["#702A34", "#913642", "#B04450", "#C95662", "#DF7881", "#F0B2B7"]
 
 def add_custom_css():
     st.markdown("""
     <style>
-    /* Injeksi Google Fonts (Plus Jakarta Sans) */
-    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
-    
+    /* Tipografi tetap sederhana agar dashboard terasa seperti produk enterprise. */
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+    :root {
+        --jne-navy: #0B2238;
+        --jne-navy-deep: #071A2B;
+        --jne-blue: #17699F;
+        --jne-blue-light: #63A9D8;
+        --jne-red: #D65A66;
+        --jne-muted: #B5C7D8;
+        --jne-line: rgba(166, 198, 222, 0.16);
+    }
+
     html, body, [class*="css"] {
         font-family: 'Plus Jakarta Sans', sans-serif !important;
     }
-    
+
     [data-testid="stAppViewContainer"] {
-        background: linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%);
-        color: #ffffff;
+        background: linear-gradient(135deg, #071A2B 0%, #0B2943 52%, #123B59 100%);
+        color: #F7FAFC;
     }
     [data-testid="stHeader"] { background: rgba(0,0,0,0); }
+
     [data-testid="stSidebar"] {
-        background: rgba(15, 32, 39, 0.6) !important;
-        backdrop-filter: blur(15px);
-        -webkit-backdrop-filter: blur(15px);
-        border-right: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(5, 21, 35, 0.94) !important;
+        border-right: 1px solid rgba(99, 169, 216, 0.18);
     }
-    [data-testid="stMetric"] {
-        background: rgba(255, 255, 255, 0.05);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        border-radius: 15px;
-        padding: 20px;
-        box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
-        transition: transform 0.3s ease, box-shadow 0.3s ease, border 0.3s ease;
-    }
-    [data-testid="stMetric"]:hover {
-        transform: translateY(-5px);
-        box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.5);
-        border: 1px solid rgba(100, 255, 218, 0.4);
-    }
-    [data-testid="stMetricLabel"] { color: #a8b2d1 !important; font-weight: 600; font-size: 1.1rem; }
-    [data-testid="stMetricValue"] { color: #64ffda !important; font-weight: 800; }
-    
-    .stTabs [data-baseweb="tab-list"] {
-        gap: 10px; background-color: rgba(255, 255, 255, 0.05);
-        border-radius: 15px; padding: 10px; box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
-    }
-    .stTabs [data-baseweb="tab"] {
-        background-color: transparent !important; border-radius: 10px !important;
-        color: #a8b2d1 !important; padding: 10px 20px; font-weight: 600;
-        transition: all 0.3s ease;
-    }
-    .stTabs [aria-selected="true"] {
-        background-color: rgba(100, 255, 218, 0.1) !important; color: #64ffda !important;
-        border: 1px solid rgba(100, 255, 218, 0.3) !important; box-shadow: 0 0 15px rgba(100, 255, 218, 0.1);
-    }
-    h1, h2, h3, p, .stMarkdown { color: #ffffff !important; }
-    
-    .insight-box {
-        background: linear-gradient(90deg, rgba(100, 255, 218, 0.15) 0%, rgba(100, 255, 218, 0.0) 100%);
-        border-left: 5px solid #64ffda;
-        padding: 15px 20px;
-        border-radius: 5px 15px 15px 5px;
-        margin-bottom: 25px;
-        font-size: 1.1rem;
-        color: #e6f1ff;
-        box-shadow: 0 4px 15px rgba(0,0,0,0.1);
-        transition: box-shadow 0.3s ease;
-    }
-    .insight-box:hover {
-        box-shadow: 0 4px 20px rgba(100, 255, 218, 0.25);
-    }
-    .insight-box.insight-warning {
-        background: linear-gradient(90deg, rgba(255, 209, 102, 0.15) 0%, rgba(255, 209, 102, 0.0) 100%);
-        border-left: 5px solid #ffd166;
+    [data-testid="stSidebar"] > div:first-child {
+        background: transparent;
     }
 
-    /* ============ POLISH: Chart container hover glow ============ */
+    /* KPI cards: tetap memakai struktur asli, hanya warna dan finishing yang berubah. */
+    [data-testid="stMetric"] {
+        background: linear-gradient(145deg, rgba(18, 53, 80, 0.72), rgba(10, 34, 55, 0.78));
+        border: 1px solid rgba(166, 198, 222, 0.15);
+        border-radius: 14px;
+        padding: 20px;
+        box-shadow: 0 8px 26px rgba(0, 0, 0, 0.18);
+        transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+    }
+    [data-testid="stMetric"]:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+        border-color: rgba(99, 169, 216, 0.38);
+    }
+    [data-testid="stMetricLabel"] {
+        color: var(--jne-muted) !important;
+        font-weight: 600;
+        font-size: 0.96rem;
+    }
+    [data-testid="stMetricValue"] {
+        color: #8BC5E9 !important;
+        font-weight: 800;
+    }
+    [data-testid="stMetricDelta"] { font-weight: 600; }
+
+    /* Tabs: biru untuk tab aktif; merah hanya sebagai garis penanda tipis. */
+    .stTabs [data-baseweb="tab-list"] {
+        gap: 7px;
+        background: rgba(5, 23, 39, 0.42);
+        border: 1px solid rgba(166, 198, 222, 0.12);
+        border-radius: 13px;
+        padding: 8px;
+        box-shadow: inset 0 1px 3px rgba(0,0,0,0.12);
+    }
+    .stTabs [data-baseweb="tab"] {
+        background: transparent !important;
+        border-radius: 9px !important;
+        color: #B5C7D8 !important;
+        padding: 9px 16px;
+        font-weight: 600;
+        transition: background 0.2s ease, color 0.2s ease;
+    }
+    .stTabs [aria-selected="true"] {
+        background: rgba(23, 105, 159, 0.24) !important;
+        color: #F7FAFC !important;
+        border: 1px solid rgba(99, 169, 216, 0.28) !important;
+        box-shadow: inset 0 -2px 0 var(--jne-red);
+    }
+
+    h1, h2, h3, p, .stMarkdown { color: #F2F6FA !important; }
+
+    /* Insight: biru untuk informasi normal, merah untuk perhatian/peringatan. */
+    .insight-box {
+        background: linear-gradient(90deg, rgba(23, 105, 159, 0.20) 0%, rgba(23, 105, 159, 0.035) 100%);
+        border-left: 4px solid #4A98C9;
+        padding: 15px 20px;
+        border-radius: 5px 12px 12px 5px;
+        margin-bottom: 25px;
+        font-size: 1.02rem;
+        color: #E4EDF5;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.12);
+        transition: box-shadow 0.22s ease;
+    }
+    .insight-box:hover { box-shadow: 0 6px 20px rgba(23, 105, 159, 0.16); }
+    .insight-box.insight-warning {
+        background: linear-gradient(90deg, rgba(214, 90, 102, 0.17) 0%, rgba(214, 90, 102, 0.025) 100%);
+        border-left-color: var(--jne-red);
+    }
+
+    /* Chart, map, dan tabel mendapat border yang konsisten dan tidak terlalu ramai. */
     [data-testid="stVegaLiteChart"], [data-testid="stArrowVegaLiteChart"] {
-        border-radius: 15px;
-        padding: 10px;
-        transition: box-shadow 0.35s ease, transform 0.25s ease, background 0.35s ease;
+        border-radius: 13px;
+        padding: 9px;
+        transition: box-shadow 0.25s ease, border-color 0.25s ease, background 0.25s ease;
         border: 1px solid transparent;
     }
     [data-testid="stVegaLiteChart"]:hover, [data-testid="stArrowVegaLiteChart"]:hover {
-        box-shadow: 0 8px 30px rgba(100, 255, 218, 0.15);
-        border: 1px solid rgba(100, 255, 218, 0.25);
-        background: rgba(255, 255, 255, 0.02);
+        box-shadow: 0 8px 26px rgba(23, 105, 159, 0.12);
+        border-color: rgba(99, 169, 216, 0.22);
+        background: rgba(255, 255, 255, 0.015);
     }
-    
-    /* pydeck map container glow */
     [data-testid="stDeckGlJsonChart"] {
-        border-radius: 15px;
+        border-radius: 13px;
         overflow: hidden;
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
-        transition: box-shadow 0.35s ease, border 0.35s ease;
+        border: 1px solid rgba(166, 198, 222, 0.16);
+        box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
     }
-    [data-testid="stDeckGlJsonChart"]:hover {
-        box-shadow: 0 12px 40px rgba(100, 255, 218, 0.2);
-        border: 1px solid rgba(100, 255, 218, 0.3);
-    }
-
-    /* ============ POLISH: Dataframe/table rounded corners ============ */
     [data-testid="stDataFrame"] {
-        border-radius: 15px;
+        border-radius: 13px;
         overflow: hidden;
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.25);
-        transition: box-shadow 0.3s ease, border 0.3s ease;
-    }
-    [data-testid="stDataFrame"]:hover {
-        box-shadow: 0 10px 36px rgba(100, 255, 218, 0.15);
-        border: 1px solid rgba(100, 255, 218, 0.25);
+        border: 1px solid rgba(166, 198, 222, 0.15);
+        box-shadow: 0 7px 24px rgba(0, 0, 0, 0.18);
     }
 
-    /* ============ FOOTER ============ */
+    /* Form controls: disatukan dengan warna navy tanpa mengubah widget atau key. */
+    [data-baseweb="select"] > div,
+    [data-baseweb="input"] > div,
+    [data-testid="stDateInput"] input,
+    [data-testid="stTextInput"] input,
+    [data-testid="stNumberInput"] input,
+    [data-testid="stTextArea"] textarea {
+        background-color: rgba(7, 28, 46, 0.82) !important;
+        color: #F2F6FA !important;
+        border-color: rgba(166, 198, 222, 0.22) !important;
+        border-radius: 9px !important;
+    }
+    [data-baseweb="select"] > div:focus-within,
+    [data-baseweb="input"] > div:focus-within,
+    [data-testid="stDateInput"] input:focus,
+    [data-testid="stTextInput"] input:focus,
+    [data-testid="stNumberInput"] input:focus {
+        border-color: rgba(99, 169, 216, 0.75) !important;
+        box-shadow: 0 0 0 1px rgba(99, 169, 216, 0.25) !important;
+    }
+
+    .stButton > button, [data-testid="stDownloadButton"] > button {
+        border-radius: 9px;
+        border: 1px solid rgba(99, 169, 216, 0.30);
+        font-weight: 650;
+        transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+    .stButton > button[kind="primary"],
+    [data-testid="stDownloadButton"] > button {
+        background: linear-gradient(115deg, #145987, #1C75AD);
+        color: #FFFFFF;
+    }
+    .stButton > button:hover, [data-testid="stDownloadButton"] > button:hover {
+        border-color: rgba(214, 90, 102, 0.65);
+        box-shadow: 0 5px 16px rgba(0,0,0,0.18);
+        transform: translateY(-1px);
+    }
+    [data-testid="stExpander"] {
+        border: 1px solid rgba(166, 198, 222, 0.15);
+        border-radius: 11px;
+        background: rgba(7, 28, 46, 0.24);
+    }
+
+    /* Footer dan toast. */
     .app-footer {
         text-align: center;
-        color: #a8b2d1;
+        color: var(--jne-muted);
         padding: 28px 0 10px 0;
         font-size: 0.85rem;
-        opacity: 0.8;
-        border-top: 1px solid rgba(255,255,255,0.08);
+        opacity: 0.86;
+        border-top: 1px solid rgba(166, 198, 222, 0.12);
         margin-top: 30px;
     }
-    .app-footer b { color: #64ffda; }
-
-    /* ============ st.toast styling nudge ============ */
+    .app-footer b { color: #8BC5E9; }
     [data-testid="stToast"] {
-        background: rgba(15, 32, 39, 0.95) !important;
-        border: 1px solid rgba(100, 255, 218, 0.3) !important;
-        border-radius: 12px !important;
+        background: rgba(7, 26, 43, 0.97) !important;
+        border: 1px solid rgba(99, 169, 216, 0.30) !important;
+        border-radius: 11px !important;
     }
     </style>
     """, unsafe_allow_html=True)
@@ -194,15 +263,15 @@ def altair_dark_theme():
             "background": "transparent",
             "view": {"stroke": "transparent"},
             "axis": {
-                "labelColor": "#a8b2d1",
-                "titleColor": "#a8b2d1",
-                "gridColor": "rgba(255,255,255,0.05)",
-                "domainColor": "rgba(255,255,255,0.1)",
-                "tickColor": "rgba(255,255,255,0.1)"
+                "labelColor": "#B5C7D8",
+                "titleColor": "#B5C7D8",
+                "gridColor": "rgba(181,199,216,0.10)",
+                "domainColor": "rgba(181,199,216,0.20)",
+                "tickColor": "rgba(181,199,216,0.16)"
             },
             "legend": {
-                "labelColor": "#a8b2d1",
-                "titleColor": "#a8b2d1"
+                "labelColor": "#B5C7D8",
+                "titleColor": "#B5C7D8"
             },
             "title": {"color": "#ffffff"},
             "range": {
@@ -307,7 +376,7 @@ def style_top_row(df):
 # ==========================================
 # FITUR: ANALISA FAKTOR REVENUE
 # ==========================================
-WARNA_TURUN = "#ff6b6b"
+WARNA_TURUN = JNE_RED
 
 def rupiah_selisih(val):
     tanda = "+" if val > 0.5 else "-" if val < -0.5 else ""
@@ -378,7 +447,7 @@ def tampil_dimensi(df_a, df_b, kolom, label):
 
 def render_analisa_faktor(df_sumber):
     st.header("🔍 Analisa Faktor Revenue SCO")
-    st.markdown("<p style='color:#a8b2d1 !important;'>Bandingkan dua periode untuk gabungan semua KPI (Cash + Cashless). Halaman ini <b>tidak terpengaruh filter Sidebar</b>.</p>", unsafe_allow_html=True)
+    st.markdown("<p style='color:#B5C7D8 !important;'>Bandingkan dua periode untuk gabungan semua KPI (Cash + Cashless). Halaman ini <b>tidak terpengaruh filter Sidebar</b>.</p>", unsafe_allow_html=True)
 
     if df_sumber is None or df_sumber.empty:
         st.info("Belum ada data.")
@@ -656,11 +725,11 @@ st.markdown(f"""
     padding: 110px 32px;
     border-radius: 20px;
     margin-bottom: 25px;
-    background: linear-gradient(90deg, rgba(15, 32, 39, 0.75) 0%, rgba(15, 32, 39, 0.3) 50%, rgba(15, 32, 39, 0.0) 100%),
+    background: linear-gradient(90deg, rgba(5, 23, 39, 0.82) 0%, rgba(9, 39, 63, 0.48) 52%, rgba(5, 23, 39, 0.08) 100%),
                 url('data:image/jpeg;base64,{HEADER_PHOTO_B64}');
     background-size: cover;
     background-position: center 80%;
-    border: 1px solid rgba(100, 255, 218, 0.35);
+    border: 1px solid rgba(99, 169, 216, 0.32);
     box-shadow: 0 10px 35px rgba(0, 0, 0, 0.5);
     overflow: hidden;
 ">
@@ -668,11 +737,11 @@ st.markdown(f"""
         <div style="font-size: 2.2rem; font-weight: 800; color: #ffffff; line-height: 1.2; text-shadow: 0 2px 10px rgba(0,0,0,0.85);">
             📊 Dashboard Enterprise KP Grand Taruma
         </div>
-        <div style="color: #64ffda; font-size: 1.15rem; font-weight: 700; margin-top: 8px; text-shadow: 0 2px 8px rgba(0,0,0,0.85);">
+        <div style="color: #8BC5E9; font-size: 1.15rem; font-weight: 700; margin-top: 8px; text-shadow: 0 2px 8px rgba(0,0,0,0.85);">
             By Yusuf Zulkarnaen
         </div>
         <div style="color: #e6f1ff; font-size: 0.95rem; font-weight: 600; margin-top: 14px; opacity: 0.95;">
-            Sedang menampilkan analitik untuk pilar: <b style="color: #ffd166; text-transform: uppercase;">{selected_kpi}</b>
+            Sedang menampilkan analitik untuk pilar: <b style="color: #E58A91; text-transform: uppercase;">{selected_kpi}</b>
         </div>
     </div>
 </div>
@@ -1166,7 +1235,7 @@ with tab6:
 
         if not map_df.empty:
             st.subheader("🗺️ Peta 3D Persebaran Logistik")
-            st.markdown("<p style='color:#a8b2d1; font-size:0.9rem;'>Warna teal ke emas dan tinggi pilar menandakan tingginya jumlah resi. (Bisa di-zoom, geser, klik kanan tahan untuk memutar 3D)</p>", unsafe_allow_html=True)
+            st.markdown("<p style='color:#B5C7D8; font-size:0.9rem;'>Gradasi biru ke merah dan tinggi pilar menandakan tingginya jumlah resi. (Bisa di-zoom, geser, klik kanan tahan untuk memutar 3D)</p>", unsafe_allow_html=True)
 
             max_resi = map_df['Total Resi'].max()
             min_resi = map_df['Total Resi'].min()
@@ -1176,8 +1245,8 @@ with tab6:
                     norm = 0.5
                 else:
                     norm = (resi - min_resi) / (max_resi - min_resi)
-                start = (15, 155, 142)
-                end = (255, 209, 102)
+                start = (23, 105, 159)
+                end = (214, 90, 102)
                 r = int(start[0] + (end[0] - start[0]) * norm)
                 g = int(start[1] + (end[1] - start[1]) * norm)
                 b = int(start[2] + (end[2] - start[2]) * norm)
@@ -1203,11 +1272,11 @@ with tab6:
             r = pdk.Deck(
                 layers=[layer], initial_view_state=view_state,
                 tooltip={
-                    "html": "<b style='color:#64ffda;'>📍 {Destination}</b><br/>📦 Resi: {Total Resi}<br/>💰 Rev: Rp {Revenue}",
+                    "html": "<b style='color:#8BC5E9;'>📍 {Destination}</b><br/>📦 Resi: {Total Resi}<br/>💰 Rev: Rp {Revenue}",
                     "style": {
-                        "backgroundColor": "rgba(15, 32, 39, 0.95)",
-                        "color": "#e6f1ff",
-                        "border": "1px solid rgba(100, 255, 218, 0.4)",
+                        "backgroundColor": "rgba(7, 26, 43, 0.97)",
+                        "color": "#E4EDF5",
+                        "border": "1px solid rgba(99, 169, 216, 0.42)",
                         "borderRadius": "10px",
                         "padding": "10px 14px",
                         "fontFamily": "'Plus Jakarta Sans', sans-serif",
@@ -1243,7 +1312,7 @@ with tab6:
 # ==========================================
 with tab7:
     st.header(f"🚀 Pertumbuhan Bisnis - {selected_kpi.upper()}")
-    st.markdown(f"<p style='color:#a8b2d1 !important;'>Menarik data {selected_kpi} dari seluruh file (tidak terpengaruh rentang tanggal di sidebar).</p>", unsafe_allow_html=True)
+    st.markdown(f"<p style='color:#B5C7D8 !important;'>Menarik data {selected_kpi} dari seluruh file (tidak terpengaruh rentang tanggal di sidebar).</p>", unsafe_allow_html=True)
 
     if not df_kpi_only.empty:
         df_tren = df_kpi_only.copy()
@@ -1306,7 +1375,7 @@ with tab7:
 
             st.markdown("<br>", unsafe_allow_html=True)
             st.subheader("👥 Customer Baru vs Customer Hilang (Churn)")
-            st.markdown(f"<p style='color:#a8b2d1; font-size:0.9rem;'>Membandingkan customer unik yang order di <b>{periode_prev['Periode']}</b> vs <b>{periode_now['Periode']}</b>.</p>", unsafe_allow_html=True)
+            st.markdown(f"<p style='color:#B5C7D8; font-size:0.9rem;'>Membandingkan customer unik yang order di <b>{periode_prev['Periode']}</b> vs <b>{periode_now['Periode']}</b>.</p>", unsafe_allow_html=True)
 
             df_cust_period = df_tren[df_tren['Customer'] != '-']
             cust_prev = set(df_cust_period[df_cust_period['Sort_Bulan'] == periode_prev['Sort_Bulan']]['Customer'].unique())
@@ -1350,7 +1419,7 @@ with tab7:
 # ==========================================
 with tab8:
     st.header("🌐 Executive Summary (Master Global)")
-    st.markdown("<p style='color:#a8b2d1 !important;'>Tabel ini <b>kebal terhadap filter Sidebar</b>. Menarik SEMUA data dari SEMUA file untuk membandingkan kinerja antar pilar KPI secara menyeluruh.</p>", unsafe_allow_html=True)
+    st.markdown("<p style='color:#B5C7D8 !important;'>Tabel ini <b>kebal terhadap filter Sidebar</b>. Menarik SEMUA data dari SEMUA file untuk membandingkan kinerja antar pilar KPI secara menyeluruh.</p>", unsafe_allow_html=True)
 
     tot_rev_global = df_global['Revenue'].sum()
     tot_resi_global = len(df_global)
