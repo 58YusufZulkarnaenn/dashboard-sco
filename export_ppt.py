@@ -12,8 +12,8 @@ Cara kerja:
   - Slide "New Member" dan "Problem Solving" dikosongkan (diisi manual di PowerPoint).
   - Ada 8 slide TAMBAHAN (tren bulanan, layanan & pembayaran, asuransi, hari masuk SCO, kontribusi SCO,
     pola hari/jam, customer baru vs hilang, top destinasi). Dibuat dengan menduplikasi slide template yang
-    sudah ada, jadi desainnya (termasuk transisi Morph) ikut template yang dipilih. Kalau ada yang gagal,
-    slide itu dilewati dan alasannya masuk ke `WARNINGS` (ditampilkan di halaman PPT Report).
+    sudah ada, jadi desainnya ikut template yang dipilih. Kalau ada yang gagal, slide itu dilewati dan
+    alasannya masuk ke `WARNINGS` (ditampilkan di halaman PPT Report).
   - Target revenue dibaca dari tabel `target` di dashboard_sco.db
         kolom: bulan (mis. '2026-11')  |  target_revenue (angka rupiah)
 """
@@ -711,9 +711,7 @@ def build_report_pptx(df, start, end, template_path=DEFAULT_TEMPLATE,
 
     # ---------- SLIDE TAMBAHAN (materi baru dari data dashboard; slide lama tidak diubah) ----------
     build_extra_slides(prs, dict(d=d, cur_p=cur_p, prv_p=prv_p, cur_df=cur_df, prv_df=prv_df, C=C, P=P))
-    _ensure_all_slides_have_transition(prs)   # ← safety net: paksa semua slide punya transisi Morph
     renumber_pages(prs)
-    _verify_all_slides_have_transition(prs)   # ← verifikasi + catat di WARNINGS kalau ada yang hilang
 
     # ---------- pengaman: jangan diam-diam keluarin PPT lama ----------
     if MISSING:
@@ -729,8 +727,8 @@ def build_report_pptx(df, start, end, template_path=DEFAULT_TEMPLATE,
 # SLIDE TAMBAHAN (8 slide baru, dibuat dengan menduplikasi slide template yang sudah ada)
 # ---------------------------------------------------------------------
 # Prinsip:
-#   - Slide lama TIDAK diubah/dihapus. Slide baru = salinan slide lama (desain, logo, warna, transisi Morph
-#     ikut template yang dipilih, jadi otomatis jalan di semua template) lalu isinya diganti.
+#   - Slide lama TIDAK diubah/dihapus. Slide baru = salinan slide lama (desain, logo, warna ikut template
+#     yang dipilih, jadi otomatis jalan di semua template) lalu isinya diganti.
 #   - Kalau satu slide tambahan gagal dibuat, slide itu dilewati + muncul peringatan di WARNINGS,
 #     slide lain & slide lama tetap jadi (export tidak ikut gagal).
 # =====================================================================
@@ -738,9 +736,6 @@ from pptx.opc.constants import RELATIONSHIP_TYPE as _RT
 from pptx.parts.chart import ChartPart as _ChartPart
 from pptx.dml.color import RGBColor as _RGB
 from pptx.oxml.ns import qn as _qn
-
-# namespace markup-compatibility: Morph disimpan PowerPoint sebagai <mc:AlternateContent>
-_MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
 
 WARNINGS = []
 
@@ -776,61 +771,6 @@ def _clone_chart_part(old):
     return new
 
 
-def _is_transition_el(el):
-    """True kalau elemen adalah transisi: <p:transition> biasa, atau <mc:AlternateContent> yang membungkusnya (Morph)."""
-    if el.tag == _qn("p:transition"):
-        return True
-    if el.tag == _MC + "AlternateContent":
-        return el.find(".//" + _qn("p:transition")) is not None
-    return False
-
-
-def _copy_transition(src, new):
-    """
-    Salin transisi (termasuk Morph) + timing dari slide sumber ke slide baru.
-    - Handle <p:transition> biasa
-    - Handle <mc:AlternateContent> yang membungkus <p:transition> (Morph di PPT 2016+)
-    - Handle <p:timing> (animation timing)
-    - Kalau src tidak punya transisi, dicatat di WARNINGS (TIDAK silent)
-    """
-    if src is None:
-        WARNINGS.append("clone_slide: slide sumber None (tidak ada transisi yang disalin).")
-        return
-
-    trans = None
-    timing = None
-    for el in src._element:
-        if trans is None and _is_transition_el(el):
-            trans = el
-        elif timing is None and el.tag == _qn("p:timing"):
-            timing = el
-        if trans is not None and timing is not None:
-            break
-
-    # buang transisi/timing bawaan slide baru (kalau ada)
-    for el in list(new._element):
-        if _is_transition_el(el) or el.tag == _qn("p:timing"):
-            new._element.remove(el)
-
-    anchor = new._element.find(_qn("p:clrMapOvr"))
-    if anchor is None:
-        anchor = new._element.cSld
-
-    if trans is not None:
-        clone = copy.deepcopy(trans)
-        anchor.addnext(clone)
-        anchor = clone
-    else:
-        WARNINGS.append(
-            f"clone_slide: slide sumber '{slide_title(src)}' tidak punya transisi. "
-            f"Slide baru akan kosong transisi (akan di-fix oleh safety net)."
-        )
-
-    if timing is not None:
-        clone_t = copy.deepcopy(timing)
-        anchor.addnext(clone_t)
-
-
 def clone_slide(prs, src):
     new = prs.slides.add_slide(src.slide_layout)
     for shp in list(new.shapes):
@@ -858,7 +798,6 @@ def clone_slide(prs, src):
         for k, v in list(el.attrib.items()):
             if k.startswith(rns) and v in rid_map:
                 el.set(k, rid_map[v])
-    _copy_transition(src, new)   # salin transisi Morph dari slide sumber
     return new
 
 
@@ -881,66 +820,6 @@ def _drop_slide(prs, slide):
     el = [x for x in lst if x.id == slide.slide_id][0]
     prs.part.drop_rel(el.rId)
     lst.remove(el)
-
-
-# ---------- safety net transisi -----------------------------------------
-def _ensure_all_slides_have_transition(prs):
-    """
-    Safety net: pastikan SEMUA slide punya transisi (Morph).
-    Kalau ada slide yang transisinya hilang (mis. clone_slide gagal copy,
-    atau rename_slide_parts bikin part rusak), ambil transisi dari slide
-    referensi pertama yang punya morph, lalu copy ke slide yang belum punya.
-    """
-    ref_trans = None
-    ref_title = None
-    for s in prs.slides:
-        for el in s._element:
-            if _is_transition_el(el):
-                ref_trans = el
-                ref_title = slide_title(s)
-                break
-        if ref_trans is not None:
-            break
-
-    if ref_trans is None:
-        WARNINGS.append(
-            "PERINGATAN BESAR: Tidak ada slide punya transisi di template. "
-            "Cek template_hexhive.pptx — minimal 1 slide harus punya Morph."
-        )
-        return
-
-    fixed = 0
-    for s in prs.slides:
-        has_trans = any(_is_transition_el(el) for el in s._element)
-        if has_trans:
-            continue
-        clone = copy.deepcopy(ref_trans)
-        anchor = s._element.find(_qn("p:clrMapOvr"))
-        if anchor is None:
-            anchor = s._element.cSld
-        anchor.addnext(clone)
-        fixed += 1
-
-    if fixed > 0:
-        WARNINGS.append(
-            f"Safety net: transisi Morph ditambahkan otomatis ke {fixed} slide "
-            f"(referensi: '{ref_title}')."
-        )
-
-
-def _verify_all_slides_have_transition(prs, filename_hint=""):
-    """Debug: cek semua slide punya transisi. Return list slide yang hilang (harus kosong)."""
-    missing = []
-    for i, s in enumerate(prs.slides, start=1):
-        if not any(_is_transition_el(el) for el in s._element):
-            missing.append((i, slide_title(s)))
-    if missing:
-        detail = ", ".join(f"slide {i} '{t}'" for i, t in missing)
-        WARNINGS.append(
-            f"VERIFIKASI: {len(missing)} slide TANPA transisi setelah safety net: {detail}. "
-            f"Cek manual di PowerPoint."
-        )
-    return missing
 
 
 # ---------- helper tampilan -------------------------------------------------
@@ -1510,11 +1389,7 @@ def purge_old_extras(prs):
         if t is not None and t.text_frame.text.strip().upper().startswith(_EXTRA_TITLE_PREFIX):
             _drop_slide(prs, s)
     # nomor nama part slide dirapikan lagi, kalau tidak slide baru bisa bentrok nama dengan slide yang tersisa
-    # (dibungkus try/except karena rename kadang bikin PowerPoint drop <mc:AlternateContent> di versi tertentu)
-    try:
-        prs.part.rename_slide_parts([x.rId for x in prs.slides._sldIdLst])
-    except Exception as e:
-        WARNINGS.append(f"rename_slide_parts dilewati ({type(e).__name__}: {e}).")
+    prs.part.rename_slide_parts([x.rId for x in prs.slides._sldIdLst])
 
 
 def build_extra_slides(prs, X):
