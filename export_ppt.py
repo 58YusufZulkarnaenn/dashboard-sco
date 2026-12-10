@@ -420,7 +420,9 @@ def build_report_pptx(df, start, end, template_path=DEFAULT_TEMPLATE,
     g_rev = growth(C["rev"], P["rev"])
 
     prs = Presentation(template_path)
-    purge_old_extras(prs)   # buang slide tambahan sisa export lama di template
+    # PENTING: jangan hapus / clone ulang slide tambahan di sini.
+    # Slide khusus dalam template menyimpan rotasi shape yang dipakai Morph byObject.
+    # build_extra_slides() akan memperbarui kontennya secara langsung.
 
     # ---------- footer (!!meta) & cover (!!period) di semua slide ----------
     subtitle = f"KP GRAND TARUMA  |  {cur_p.long} (PEMBANDING {prv_p.long})"
@@ -709,7 +711,7 @@ def build_report_pptx(df, start, end, template_path=DEFAULT_TEMPLATE,
             n_body = len(tshape.table.rows) - 1
             set_table(tshape, [[str(i), "", "", ""] for i in range(1, n_body + 1)], has_total=False)
 
-    # ---------- SLIDE TAMBAHAN (materi baru dari data dashboard; slide lama tidak diubah) ----------
+    # ---------- SLIDE TAMBAHAN (isi slide khusus template tanpa mengubah desain/rotasinya) ----------
     build_extra_slides(prs, dict(d=d, cur_p=cur_p, prv_p=prv_p, cur_df=cur_df, prv_df=prv_df, C=C, P=P))
     _ensure_all_slides_have_transition(prs)   # ← safety net: paksa semua slide punya transisi Morph
     renumber_pages(prs)
@@ -726,7 +728,7 @@ def build_report_pptx(df, start, end, template_path=DEFAULT_TEMPLATE,
 
 
 # =====================================================================
-# SLIDE TAMBAHAN (8 slide baru, dibuat dengan menduplikasi slide template yang sudah ada)
+# SLIDE TAMBAHAN (8 slide khusus template; diisi langsung agar rotasi Morph tetap utuh)
 # ---------------------------------------------------------------------
 # Prinsip:
 #   - Slide lama TIDAK diubah/dihapus. Slide baru = salinan slide lama (desain, logo, warna, transisi Morph
@@ -860,6 +862,21 @@ def clone_slide(prs, src):
                 el.set(k, rid_map[v])
     _copy_transition(src, new)   # salin transisi Morph dari slide sumber
     return new
+
+
+def _get_extra_template_slide(prs, title_prefix, fallback_src):
+    """Pakai slide tambahan asli dari template bila tersedia.
+
+    Jangan menggantinya dengan clone slide lain: bentuk dekoratif pada template
+    punya state rotasi yang sengaja berbeda antar-slide untuk Morph byObject.
+    Clone fallback hanya dipakai bila template memang tidak menyediakan slide itu.
+    """
+    existing = find_slide(prs, title_prefix)
+    if existing is not None:
+        return existing
+    if fallback_src is None:
+        raise _Skip(f"slide template '{title_prefix}' tidak ada dan slide fallback tidak tersedia")
+    return clone_slide(prs, fallback_src)
 
 
 def _slide_index(prs, slide):
@@ -1073,7 +1090,7 @@ def _x_tren(prs, X):
     rank = sum(1 for v in rev if v > rev[-1]) + 1
     vs_avg = growth(rev[-1], sum(rev[:-1]) / (n - 1))
 
-    s = clone_slide(prs, X["src"]["growth"])
+    s = _get_extra_template_slide(prs, "TREN REVENUE BULANAN", X["src"]["growth"])
     _title(s, f"Tren Revenue Bulanan – {short[0]} s/d {short[-1]}")
     c1, c2, c3 = cards(s)[:3]
     set_lines(c1, [f"Total Revenue {n} Bulan", rp(tot)])
@@ -1130,7 +1147,7 @@ def _x_layanan(prs, X):
     rest = a.iloc[5:]
     tot, tship = C["rev"], C["ship"]
 
-    s = clone_slide(prs, X["src"]["segmen"])
+    s = _get_extra_template_slide(prs, "LAYANAN & METODE PEMBAYARAN", X["src"]["segmen"])
     _title(s, f"Layanan & Metode Pembayaran – {cur_p.card}")
     ch = one(s, "!!chart", "Chart")
     labels = [("(Tanpa kode)" if k == "-" else k) for k in top.index]
@@ -1191,7 +1208,7 @@ def _x_asuransi(prs, X):
     pct_c = n_c / len(cc) if len(cc) else 0
     pct_p = n_p / len(pc) if len(pc) else 0
 
-    s = clone_slide(prs, X["src"]["prod"])
+    s = _get_extra_template_slide(prs, "ASURANSI PENGIRIMAN", X["src"]["prod"])
     _title(s, f"Asuransi Pengiriman (Cash) – {cur_p.card}")
     c1, c2, c3 = cards(s)[:3]
     set_lines(c1, [f"Resi Berasuransi {cur_p.card}", num(n_c),
@@ -1249,7 +1266,7 @@ def _x_harimasuk(prs, X):
     ent_c, ent_p = a["n"].sum() / H_c, (b["n"].sum() / H_p if H_p else 0)
     rev_c, rev_p = a["rev"].sum() / H_c, (b["rev"].sum() / H_p if H_p else 0)
 
-    s = clone_slide(prs, X["src"]["prod"])
+    s = _get_extra_template_slide(prs, "HARI MASUK & PRODUKTIVITAS", X["src"]["prod"])
     _title(s, f"Hari Masuk & Produktivitas SCO (Cash) – {cur_p.card}")
     c1, c2, c3 = cards(s)[:3]
     set_lines(c1, ["Total Hari Masuk SCO", num(H_c), f"{len(a)} SCO · {prv_p.card}: {num(H_p)} hari"])
@@ -1287,7 +1304,7 @@ def _x_kontribusi(prs, X):
     mix = cur_df.pivot_table(index="SCO", columns="_seg", values="Revenue", aggfunc="sum", fill_value=0)
     tot, tship = C["rev"], C["ship"]
 
-    s = clone_slide(prs, X["src"]["segmen"])
+    s = _get_extra_template_slide(prs, "KONTRIBUSI REVENUE PER SCO", X["src"]["segmen"])
     _title(s, f"Kontribusi Revenue per SCO – {cur_p.card}")
     ch = one(s, "!!chart", "Chart")
     set_chart_title(ch, f"Porsi revenue per SCO {cur_p.card}")
@@ -1340,7 +1357,7 @@ def _x_pola(prs, X):
             best3, best3_h = v, h
     dow = cur_df["Date"].dt.dayofweek.value_counts().reindex(range(7), fill_value=0)
 
-    s = clone_slide(prs, X["src"]["totally"])
+    s = _get_extra_template_slide(prs, "POLA OPERASIONAL", X["src"]["totally"])
     _title(s, f"Pola Operasional – Hari & Jam Tersibuk ({cur_p.card})")
     ch = one(s, "!!chart", "Chart")
     set_chart_title(ch, f"Shipment per jam – {cur_p.abbr} vs {prv_p.abbr}")
@@ -1382,7 +1399,7 @@ def _x_churn(prs, X):
     new_i, lost_i, kept_i = a.index.difference(b.index), b.index.difference(a.index), a.index.intersection(b.index)
     new, lost = a.loc[new_i].sort_values("rev", ascending=False), b.loc[lost_i].sort_values("rev", ascending=False)
 
-    s = clone_slide(prs, X["src"]["top20cash"])
+    s = _get_extra_template_slide(prs, "CUSTOMER BARU VS HILANG", X["src"]["top20cash"])
     _title(s, f"Customer Baru vs Hilang – {prv_p.card} ke {cur_p.card}")
     k1, k2, k3 = cards(s)[:3]
     set_lines(k1, ["Customer Baru", num(len(new_i)), f"Revenue {rp_jt(new['rev'].sum())} (belum order di {prv_p.abbr})"])
@@ -1438,7 +1455,7 @@ def _x_destinasi(prs, X):
     ca = ca.sort_values("n", ascending=False)
     la = la.sort_values("n", ascending=False)
 
-    s = clone_slide(prs, X["src"]["prod"])
+    s = _get_extra_template_slide(prs, "TOP DESTINASI PENGIRIMAN", X["src"]["prod"])
     _title(s, f"Top Destinasi Pengiriman – {cur_p.card}")
     k1, k2, k3 = cards(s)[:3]
     top10 = ca["n"].head(10).sum() / ca["n"].sum() if ca["n"].sum() else 0
@@ -1485,51 +1502,50 @@ def _x_destinasi(prs, X):
 # PENYUSUN SLIDE TAMBAHAN
 # =====================================================================
 _EXTRA_PLAN = [
-    # (nama, fungsi, slide acuan posisi (judul diawali ...), kunci slide sumber yang diduplikasi)
-    ("Tren revenue bulanan", _x_tren, "PERTUMBUHAN REVENUE", "growth"),
-    ("Layanan & metode pembayaran", _x_layanan, "BREAKDOWN REVENUE PER SEGMEN", "segmen"),
-    ("Asuransi pengiriman", _x_asuransi, "BREAKDOWN REVENUE PER SEGMEN", "prod"),
-    ("Hari masuk & produktivitas SCO", _x_harimasuk, "PRODUCTIVITY", "prod"),
-    ("Kontribusi revenue per SCO", _x_kontribusi, "PRODUCTIVITY", "segmen"),
-    ("Pola operasional (hari & jam)", _x_pola, "PRODUCTIVITY", "totally"),
-    ("Customer baru vs hilang", _x_churn, "TOP 20 CUSTOMER CASHLESS", "top20cash"),
-    ("Top destinasi", _x_destinasi, "TOP 20 CUSTOMER CASHLESS", "prod"),
+    # (nama, fungsi, anchor posisi, sumber fallback, prefix slide khusus di template)
+    ("Tren revenue bulanan", _x_tren, "PERTUMBUHAN REVENUE", "growth", "TREN REVENUE BULANAN"),
+    ("Layanan & metode pembayaran", _x_layanan, "BREAKDOWN REVENUE PER SEGMEN", "segmen", "LAYANAN & METODE PEMBAYARAN"),
+    ("Asuransi pengiriman", _x_asuransi, "BREAKDOWN REVENUE PER SEGMEN", "prod", "ASURANSI PENGIRIMAN"),
+    ("Hari masuk & produktivitas SCO", _x_harimasuk, "PRODUCTIVITY", "prod", "HARI MASUK & PRODUKTIVITAS"),
+    ("Kontribusi revenue per SCO", _x_kontribusi, "PRODUCTIVITY", "segmen", "KONTRIBUSI REVENUE PER SCO"),
+    ("Pola operasional (hari & jam)", _x_pola, "PRODUCTIVITY", "totally", "POLA OPERASIONAL"),
+    ("Customer baru vs hilang", _x_churn, "TOP 20 CUSTOMER CASHLESS", "top20cash", "CUSTOMER BARU VS HILANG"),
+    ("Top destinasi", _x_destinasi, "TOP 20 CUSTOMER CASHLESS", "prod", "TOP DESTINASI PENGIRIMAN"),
 ]
 
 
-# Judul 8 slide tambahan. Kalau template ternyata sudah berisi slide-slide ini (mis. template dibuat dari
-# hasil export lama), slide lama itu DIBUANG dulu supaya tidak tersisa teks bulan lama (mis. "November").
+# Prefix halaman analisis tambahan. Dipakai untuk menemukan slide khusus di setiap template.
 _EXTRA_TITLE_PREFIX = ("TREN REVENUE BULANAN", "LAYANAN & METODE PEMBAYARAN", "ASURANSI PENGIRIMAN",
                        "HARI MASUK & PRODUKTIVITAS", "KONTRIBUSI REVENUE PER SCO", "POLA OPERASIONAL",
                        "CUSTOMER BARU VS HILANG", "TOP DESTINASI PENGIRIMAN")
 
 
 def purge_old_extras(prs):
-    for s in list(prs.slides):
-        t = maybe(s, "!!title", "TextBox 5")
-        if t is not None and t.text_frame.text.strip().upper().startswith(_EXTRA_TITLE_PREFIX):
-            _drop_slide(prs, s)
-    # nomor nama part slide dirapikan lagi, kalau tidak slide baru bisa bentrok nama dengan slide yang tersisa
-    # (dibungkus try/except karena rename kadang bikin PowerPoint drop <mc:AlternateContent> di versi tertentu)
-    try:
-        prs.part.rename_slide_parts([x.rId for x in prs.slides._sldIdLst])
-    except Exception as e:
-        WARNINGS.append(f"rename_slide_parts dilewati ({type(e).__name__}: {e}).")
+    """Kompatibilitas untuk pemanggil lama. Slide tambahan tidak boleh dihapus.
+
+    Versi lama menghapus halaman asli lalu membuat clone slide lain. Itu membuat
+    rotasi shape pada beberapa template salah. Kini halaman tersebut diperbarui
+    langsung melalui build_extra_slides().
+    """
+    return 0
 
 
 def build_extra_slides(prs, X):
-    """Tambah slide baru. Satu slide gagal/dilewati TIDAK menggagalkan slide lain maupun slide lama."""
+    """Perbarui slide tambahan yang sudah ada di template; clone hanya sebagai fallback."""
     X["src"] = {"growth": find_slide(prs, "PERTUMBUHAN REVENUE"),
                 "segmen": find_slide(prs, "BREAKDOWN REVENUE PER SEGMEN"),
                 "prod": find_slide(prs, "PRODUCTIVITY"),
                 "totally": find_slide(prs, "REVENUE VS TARGET – TOTALLY"),
                 "top20cash": find_slide(prs, "TOP 20 CUSTOMER CASH")}
     placed = {}
-    for name, fn, anchor, need in _EXTRA_PLAN:
+    for name, fn, anchor, need, target_prefix in _EXTRA_PLAN:
         n0, m0, ok = len(prs.slides), len(MISSING), False
+        # Simpan referensi slide tujuan asli. Bila data tidak cukup / shape tidak cocok,
+        # slide ini dihapus agar konten periode lama tidak tertinggal di hasil export.
+        original_target = find_slide(prs, target_prefix)
         try:
-            if X["src"][need] is None:
-                raise _Skip("slide acuan tidak ada di template")
+            if X["src"][need] is None and original_target is None:
+                raise _Skip("slide acuan dan slide khusus tidak ada di template")
             slide = fn(prs, X)
             if len(MISSING) > m0:
                 raise ValueError("shape template tidak ditemukan: " + "; ".join(MISSING[m0:]))
@@ -1546,6 +1562,12 @@ def build_extra_slides(prs, X):
         finally:
             del MISSING[m0:]
             if not ok:
+                if original_target is not None:
+                    try:
+                        _drop_slide(prs, original_target)
+                    except Exception:
+                        pass
+                # Bersihkan hanya slide fallback yang baru ditambahkan.
                 while len(prs.slides) > n0:
                     _drop_slide(prs, prs.slides[len(prs.slides) - 1])
 
