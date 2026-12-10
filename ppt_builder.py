@@ -21,6 +21,10 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE_DIR = os.path.join(BASE_DIR, "templates")
 LEGACY_TEMPLATE = os.path.join(BASE_DIR, "template_laporan.pptx")
 
+# Naikkan versi ini setiap ada perubahan logika generator supaya file PPT lama
+# yang tersimpan di st.session_state tidak bisa ter-download ulang.
+PPT_BUILD_VERSION = "morph-rotation-preserve-v2"
+
 
 def _list_templates():
     """Semua .pptx di folder templates/ (nama file -> path). Fallback ke template_laporan.pptx."""
@@ -156,7 +160,8 @@ def render_ppt_report_page(df_global):
 
     # ---------------- BUILD ----------------
     st.markdown("---")
-    key = (str(start.date()), str(end.date()), str(prev_range), int(t_cur), int(t_prv), tpl_name)
+    key = (PPT_BUILD_VERSION, str(start.date()), str(end.date()), str(prev_range),
+           int(t_cur), int(t_prv), tpl_name)
     if st.button(f"🎯 Build PPTX ({tpl_name})", type="primary", use_container_width=True):
         with st.spinner("Menyusun PPT dari template..."):
             try:
