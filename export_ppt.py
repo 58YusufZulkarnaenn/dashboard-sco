@@ -10,6 +10,10 @@ Cara kerja:
     Kalau ada nama shape yang tidak ketemu, export akan ERROR dengan pesan jelas
     (bukan diam-diam menghasilkan PPT lama).
   - Slide "New Member" dan "Problem Solving" dikosongkan (diisi manual di PowerPoint).
+  - Ada 8 slide TAMBAHAN (tren bulanan, layanan & pembayaran, asuransi, hari masuk SCO, kontribusi SCO,
+    pola hari/jam, customer baru vs hilang, top destinasi). Dibuat dengan menduplikasi slide template yang
+    sudah ada, jadi desainnya ikut template yang dipilih. Kalau ada yang gagal, slide itu dilewati dan
+    alasannya masuk ke `WARNINGS` (ditampilkan di halaman PPT Report).
   - Target revenue dibaca dari tabel `target` di dashboard_sco.db
         kolom: bulan (mis. '2026-11')  |  target_revenue (angka rupiah)
 """
@@ -400,6 +404,7 @@ def build_report_pptx(df, start, end, template_path=DEFAULT_TEMPLATE,
     return      : bytes file .pptx
     """
     MISSING.clear()
+    WARNINGS.clear()
     d = prepare(df)
     cur_p = Period(start, end)
     prv_p = Period(*prev_range) if prev_range else default_prev(cur_p)
@@ -703,6 +708,10 @@ def build_report_pptx(df, start, end, template_path=DEFAULT_TEMPLATE,
             n_body = len(tshape.table.rows) - 1
             set_table(tshape, [[str(i), "", "", ""] for i in range(1, n_body + 1)], has_total=False)
 
+    # ---------- SLIDE TAMBAHAN (materi baru dari data dashboard; slide lama tidak diubah) ----------
+    build_extra_slides(prs, dict(d=d, cur_p=cur_p, prv_p=prv_p, cur_df=cur_df, prv_df=prv_df, C=C, P=P))
+    renumber_pages(prs)
+
     # ---------- pengaman: jangan diam-diam keluarin PPT lama ----------
     if MISSING:
         raise ValueError("Template tidak cocok dengan kode export. Shape berikut tidak ditemukan: "
@@ -711,3 +720,698 @@ def build_report_pptx(df, start, end, template_path=DEFAULT_TEMPLATE,
     buf = io.BytesIO()
     prs.save(buf)
     return buf.getvalue()
+
+
+# =====================================================================
+# SLIDE TAMBAHAN (8 slide baru, dibuat dengan menduplikasi slide template yang sudah ada)
+# ---------------------------------------------------------------------
+# Prinsip:
+#   - Slide lama TIDAK diubah/dihapus. Slide baru = salinan slide lama (desain, logo, warna ikut template
+#     yang dipilih, jadi otomatis jalan di semua template) lalu isinya diganti.
+#   - Kalau satu slide tambahan gagal dibuat, slide itu dilewati + muncul peringatan di WARNINGS,
+#     slide lain & slide lama tetap jadi (export tidak ikut gagal).
+# =====================================================================
+from pptx.opc.constants import RELATIONSHIP_TYPE as _RT
+from pptx.parts.chart import ChartPart as _ChartPart
+from pptx.dml.color import RGBColor as _RGB
+from pptx.oxml.ns import qn as _qn
+
+WARNINGS = []
+
+HARI = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
+C_GREEN, C_RED = "1E9E5A", "E0121F"
+
+# Kode cabang tujuan Cashless -> kota (disalin dari clean_destination di app.py). Tambah di sini kalau ada kode baru.
+DEST_CODE_MAP = {
+    'CGK': 'Jakarta', 'BKI': 'Bekasi', 'BOO': 'Bogor', 'DPK': 'Depok', 'TGR': 'Tangerang',
+    'BDO': 'Bandung', 'SMI': 'Sukabumi', 'SOC': 'Solo', 'SRG': 'Semarang', 'JOG': 'Yogyakarta',
+    'SUB': 'Surabaya', 'MLG': 'Malang', 'DPS': 'Bali', 'KNO': 'Medan', 'MES': 'Medan',
+    'PDG': 'Padang', 'PKU': 'Pekanbaru', 'PLM': 'Palembang', 'BPN': 'Balikpapan',
+    'BJM': 'Banjarmasin', 'PNK': 'Pontianak', 'UPG': 'Makassar', 'MDC': 'Manado',
+    'BTJ': 'Banda Aceh', 'MGL': 'Magelang', 'TKG': 'Bandar Lampung', 'CBN': 'Cirebon',
+    'KDI': 'Kendari', 'AMQ': 'Ambon', 'DJJ': 'Jayapura', 'TRK': 'Tarakan',
+}
+
+
+class _Skip(Exception):
+    """Slide tambahan sengaja dilewati karena datanya memang tidak ada (bukan error)."""
+
+
+# ---------- duplikasi slide ----------------------------------------------
+def _clone_chart_part(old):
+    pkg = old.package
+    new = _ChartPart.load(pkg.next_partname("/ppt/charts/chart%d.xml"), old.content_type, pkg, old.blob)
+    ext = new._element.find(_qn("c:externalData"))
+    if ext is not None:
+        new._element.remove(ext)
+    xl = old.chart_workbook.xlsx_part
+    if xl is not None:
+        new.chart_workbook.update_from_xlsx_blob(xl.blob)
+    return new
+
+
+def clone_slide(prs, src):
+    new = prs.slides.add_slide(src.slide_layout)
+    for shp in list(new.shapes):
+        shp._element.getparent().remove(shp._element)
+    bg = src._element.cSld.find(_qn("p:bg"))
+    if bg is not None:
+        new._element.cSld.insert(0, copy.deepcopy(bg))
+    rid_map = {}
+    for rel in list(src.part.rels.values()):
+        if rel.reltype in (_RT.SLIDE_LAYOUT, _RT.NOTES_SLIDE):
+            continue
+        if rel.reltype == _RT.CHART:
+            rid_map[rel.rId] = new.part.relate_to(_clone_chart_part(rel.target_part), _RT.CHART)
+        elif rel.is_external:
+            rid_map[rel.rId] = new.part.relate_to(rel.target_ref, rel.reltype, is_external=True)
+        else:
+            rid_map[rel.rId] = new.part.relate_to(rel.target_part, rel.reltype)
+    tree = new.shapes._spTree
+    for el in src.shapes._spTree:
+        if el.tag in (_qn("p:nvGrpSpPr"), _qn("p:grpSpPr")):
+            continue
+        tree.append(copy.deepcopy(el))
+    rns = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+    for el in tree.iter():
+        for k, v in list(el.attrib.items()):
+            if k.startswith(rns) and v in rid_map:
+                el.set(k, rid_map[v])
+    return new
+
+
+def _slide_index(prs, slide):
+    for i, s in enumerate(prs.slides):
+        if s.slide_id == slide.slide_id:
+            return i
+    return -1
+
+
+def _move_slide(prs, slide, idx):
+    lst = prs.slides._sldIdLst
+    el = [x for x in lst if x.id == slide.slide_id][0]
+    lst.remove(el)
+    lst.insert(idx, el)
+
+
+def _drop_slide(prs, slide):
+    lst = prs.slides._sldIdLst
+    el = [x for x in lst if x.id == slide.slide_id][0]
+    prs.part.drop_rel(el.rId)
+    lst.remove(el)
+
+
+# ---------- helper tampilan -------------------------------------------------
+def _fit_font(tshape, row_h):
+    """Kecilkan font tabel kalau tinggi baris tidak cukup (tidak pernah membesarkan)."""
+    tbl = tshape.table
+    try:
+        c = tbl.cell(min(1, len(tbl.rows) - 1), 0)
+        mt, mb = c.margin_top, c.margin_bottom
+    except Exception:
+        mt = mb = 45720
+    max_pt = (row_h - mt - mb) / 1.22 / 12700
+    for tag in ("rPr", "endParaRPr"):
+        for e in tbl._tbl.iter(_A + tag):
+            sz = e.get("sz")
+            if sz and int(sz) / 100 > max_pt:
+                e.set("sz", str(max(700, int(max_pt * 100 // 50 * 50))))
+
+
+def fit_table(tshape, bottom, note=None, note_h=0, gap=100000, max_h=None):
+    """Atur tinggi baris supaya tabel (+ kotak catatan di bawahnya) muat sampai batas `bottom`."""
+    tbl = tshape.table
+    n = len(tbl.rows)
+    avail = bottom - tshape.top - ((note_h + gap) if note is not None else 0)
+    h0 = tbl.rows[0].height
+    h = int(min(max_h or h0, avail / n))
+    for r in tbl.rows:
+        r.height = h
+    tshape.height = h * n
+    _fit_font(tshape, h)
+    if note is not None:
+        note.top = int(tshape.top + h * n + gap)
+        note.height = int(max(bottom - note.top, note_h))
+
+
+def _bottom(chart_shape):
+    return int(chart_shape.top + chart_shape.height)
+
+
+def _run_color(par, hex_):
+    for r in par.runs:
+        r.font.color.rgb = _RGB.from_string(hex_)
+
+
+def _card_value_color(card, hex_):
+    pars = card.text_frame.paragraphs
+    if len(pars) > 1:
+        _run_color(pars[1], hex_)
+
+
+def _copy_value_color(src, dst):
+    """Samakan warna angka card `dst` dengan card `src` (card ke-3 di template asli berwarna merah/hijau)."""
+    try:
+        sp, dp = src.text_frame.paragraphs[1], dst.text_frame.paragraphs[1]
+        sf = sp.runs[0]._r.find(_A + "rPr").find(_A + "solidFill")
+        dr = dp.runs[0]._r.find(_A + "rPr")
+        old = dr.find(_A + "solidFill")
+        if old is not None:
+            dr.remove(old)
+        if sf is not None:
+            dr.insert(0, copy.deepcopy(sf))
+    except Exception:
+        pass
+
+
+def _color_cell(tshape, row, col, hex_):
+    for p in tshape.table.cell(row, col).text_frame.paragraphs:
+        _run_color(p, hex_)
+
+
+def _palette_from_doughnut(chart_shape, n):
+    """Warna slice mengikuti warna asli template (3 warna pertama), sisanya versi lebih terang."""
+    ser = chart_shape.chart.plots[0].series[0]._element
+    base = []
+    for dpt in ser.findall(_qn("c:dPt")):
+        v = dpt.find(".//" + _A + "srgbClr")
+        if v is not None:
+            base.append(v.get("val"))
+    for dpt in ser.findall(_qn("c:dPt")):
+        ser.remove(dpt)
+    if not base:
+        base = ["1E3378", "E0121F", "4A6FD0"]
+    cols = []
+    for i in range(n):
+        b = base[i % len(base)]
+        if i < len(base):
+            cols.append(b)
+        else:
+            k = i // len(base)
+            f = min(0.25 + 0.2 * k, 0.75)
+            r, g, bl = (int(b[j:j + 2], 16) for j in (0, 2, 4))
+            cols.append("%02X%02X%02X" % tuple(int(c + (255 - c) * f) for c in (r, g, bl)))
+    pts = chart_shape.chart.plots[0].series[0].points
+    for i, hx in enumerate(cols):
+        pts[i].format.fill.solid()
+        pts[i].format.fill.fore_color.rgb = _RGB.from_string(hx)
+
+
+def _ab(p, prev=False):
+    """Singkatan periode untuk header kolom sempit. Bulan penuh -> 'Nov'; rentang tanggal -> 'Pemb.' / 'Per.'."""
+    return p.abbr if p.is_month else ("Pemb." if prev else "Per.")
+
+
+def _title(s, text):
+    set_lines(one(s, "!!title", "TextBox 5"), [text])
+
+
+def _col(df, name, default=0):
+    return df[name] if name in df.columns else pd.Series(default, index=df.index)
+
+
+# =====================================================================
+# SLIDE 1: TREN REVENUE BULANAN
+# =====================================================================
+def _x_tren(prs, X):
+    d, cur_p = X["d"], X["cur_p"]
+    m = d[d["_day"] <= cur_p.end]
+    g = m.groupby(m["Date"].dt.to_period("M")).agg(rev=("Revenue", "sum"), n=("Revenue", "size")).tail(12)
+    if len(g) < 2:
+        raise _Skip("butuh minimal 2 bulan data")
+    multi = g.index[0].year != g.index[-1].year
+    yy = lambda p: f" {str(p.year)[2:]}" if multi else ""
+    short = [BULAN3[p.month - 1] + yy(p) for p in g.index]
+    full = [BULAN[p.month - 1] + yy(p) for p in g.index]
+    n = len(g)
+    rev = g["rev"].astype(float).tolist()
+    cnt = g["n"].astype(int).tolist()
+    tot, avg = sum(rev), sum(rev) / n
+    ib, iw = int(np.argmax(rev)), int(np.argmin(rev))
+    rank = sum(1 for v in rev if v > rev[-1]) + 1
+    vs_avg = growth(rev[-1], sum(rev[:-1]) / (n - 1))
+
+    s = clone_slide(prs, X["src"]["growth"])
+    _title(s, f"Tren Revenue Bulanan – {short[0]} s/d {short[-1]}")
+    c1, c2, c3 = cards(s)[:3]
+    set_lines(c1, [f"Total Revenue {n} Bulan", rp(tot)])
+    set_lines(c2, ["Rata-rata Revenue per Bulan", rp(avg)])
+    set_lines(c3, ["Bulan Tertinggi", full[ib], rp_jt(rev[ib])])
+    _copy_value_color(c1, c3)
+
+    ch = one(s, "!!chart", "Chart")
+    set_chart_title(ch, "Revenue per bulan (Rp juta) – bulan laporan disorot")
+    set_chart(ch, short, [
+        ("Bulan sebelumnya", [round(v / 1e6, 2) if i < n - 1 else None for i, v in enumerate(rev)]),
+        ("Bulan laporan", [round(v / 1e6, 2) if i == n - 1 else None for i, v in enumerate(rev)])])
+    try:
+        ch.chart.plots[0].overlap = 100
+        ch.chart.value_axis.minimum_scale = 0      # batang selalu mulai dari 0 (jangan dipotong)
+    except Exception:
+        pass
+
+    show = list(range(max(0, n - 7), n))
+    rows = [[full[i], num(cnt[i]), num(rev[i]), pct(growth(rev[i], rev[i - 1]) if i > 0 else None, sign=True)] for i in show]
+    rows.append([f"Total {len(show)} bln", num(sum(cnt[i] for i in show)), num(sum(rev[i] for i in show)), "-"])
+    tb = one(s, "!!table", "Tabel Growth")
+    set_table(tb, rows, header=["Bulan", "Shipment", "Revenue (Rp)", "MoM"])
+
+    l1 = (f"Revenue {full[-1]} peringkat {rank} dari {n} bulan, "
+          f"{pct(vs_avg, sign=True)} dibanding rata-rata bulan sebelumnya." if vs_avg is not None else
+          f"Revenue {full[-1]} peringkat {rank} dari {n} bulan.")
+    l2 = f"Tertinggi {full[ib]} ({rp_jt(rev[ib])}), terendah {full[iw]} ({rp_jt(rev[iw])})."
+    lines = [l1, l2]
+    if not cur_p.is_month:
+        lines.append(f"Catatan: bulan terakhir berisi data s/d {cur_p.end.day} {BULAN3[cur_p.end.month - 1]}.")
+    note = one(s, "!!note", "TextBox 18")
+    set_lines(note, lines)
+    fit_table(tb, _bottom(ch), note, note_h=720000)
+    return s
+
+
+# =====================================================================
+# SLIDE 2: LAYANAN & METODE PEMBAYARAN
+# =====================================================================
+def _x_layanan(prs, X):
+    cur_df, prv_df, cur_p, prv_p, C, P = (X[k] for k in ("cur_df", "prv_df", "cur_p", "prv_p", "C", "P"))
+    if "Service" not in cur_df.columns:
+        raise _Skip("kolom Service tidak ada")
+
+    def agg(df):
+        sv = df["Service"].astype(str).str.strip().str.upper().replace({"": "-", "NAN": "-", "NONE": "-", "0": "-"})
+        return df.assign(_sv=sv).groupby("_sv").agg(rev=("Revenue", "sum"), n=("Revenue", "size"))
+    a, b = agg(cur_df), agg(prv_df)
+    if a.empty:
+        raise _Skip("tidak ada data layanan")
+    a = a.sort_values("rev", ascending=False)
+    top = a.head(5)
+    rest = a.iloc[5:]
+    tot, tship = C["rev"], C["ship"]
+
+    s = clone_slide(prs, X["src"]["segmen"])
+    _title(s, f"Layanan & Metode Pembayaran – {cur_p.card}")
+    ch = one(s, "!!chart", "Chart")
+    labels = [("(Tanpa kode)" if k == "-" else k) for k in top.index]
+    vals = [round(v / 1e6, 4) for v in top["rev"]]
+    if len(rest):
+        labels.append("Lainnya")
+        vals.append(round(rest["rev"].sum() / 1e6, 4))
+    set_chart_title(ch, f"Porsi revenue per layanan {cur_p.card}")
+    set_chart(ch, labels, [(f"Revenue {cur_p.abbr}", vals)])
+    _palette_from_doughnut(ch, len(labels))
+
+    rowf = lambda lb, rv, sh: [lb, num(sh), num(rv), pct(rv / tot if tot else 0), num(rv / sh if sh else 0)]
+    rows = [rowf(("(Tanpa kode)" if k == "-" else k), r.rev, r.n) for k, r in top.iterrows()]
+    if len(rest):
+        rows.append(rowf("Lainnya", rest["rev"].sum(), rest["n"].sum()))
+    rows.append(rowf("Total", tot, tship))
+    tb = one(s, "!!table", "Tabel Segmen")
+    set_table(tb, rows, header=["Layanan", "Shipment", "Revenue (Rp)", "Share", "Rp/shipment"])
+
+    # metode pembayaran (share revenue)
+    pm = cur_df["Payment_Method"].astype(str).str.strip().str.title() if "Payment_Method" in cur_df else pd.Series("-", index=cur_df.index)
+    pm = pm.replace({"0": "Lainnya", "": "Lainnya", "Nan": "Lainnya"})
+    pg = cur_df.assign(_pm=pm).groupby("_pm")["Revenue"].sum().sort_values(ascending=False)
+    ptxt = " · ".join(f"{k} {pct(v / tot if tot else 0)}" for k, v in pg.head(4).items())
+    lines = [f"Metode bayar (share revenue): {ptxt}."]
+    # layanan dengan pergeseran share terbesar
+    if P["rev"] and len(b):
+        sa = a["rev"] / tot if tot else a["rev"] * 0
+        sb = b["rev"] / P["rev"]
+        idx = sa.index.union(sb.index)
+        diff = (sa.reindex(idx).fillna(0) - sb.reindex(idx).fillna(0)).drop(labels=["-"], errors="ignore")
+        if len(diff):
+            k = diff.abs().idxmax()
+            lines.append(f"Dibanding {prv_p.card}, share {k} {'naik' if diff[k] > 0 else 'turun'} {num(abs(diff[k]) * 100, 1)} poin.")
+    lines.append("Kode layanan sesuai sistem (REG, YES, CTC, JTR, dst).")
+    note = one(s, "!!note", "TextBox 15")
+    set_lines(note, lines)
+    fit_table(tb, _bottom(ch), note, note_h=1000000)
+    return s
+
+
+# =====================================================================
+# SLIDE 3: ASURANSI PENGIRIMAN (Cash)
+# =====================================================================
+def _x_asuransi(prs, X):
+    cur_df, prv_df, cur_p, prv_p = X["cur_df"], X["prv_df"], X["cur_p"], X["prv_p"]
+    if "Insurance" not in cur_df.columns:
+        raise _Skip("kolom Insurance tidak ada")
+    ins = lambda df: pd.to_numeric(df["Insurance"], errors="coerce").fillna(0)
+    cc, pc = cur_df[cur_df["_kpi"] == "cash"], prv_df[prv_df["_kpi"] == "cash"]
+    ci, pi = ins(cc), ins(pc)
+    if ci.sum() <= 0 and pi.sum() <= 0:
+        raise _Skip("tidak ada premi asuransi")
+    n_c, n_p = int((ci > 0).sum()), int((pi > 0).sum())
+    prem_c, prem_p = float(ci.sum()), float(pi.sum())
+    avg_c = prem_c / n_c if n_c else 0
+    avg_p = prem_p / n_p if n_p else 0
+    pct_c = n_c / len(cc) if len(cc) else 0
+    pct_p = n_p / len(pc) if len(pc) else 0
+
+    s = clone_slide(prs, X["src"]["prod"])
+    _title(s, f"Asuransi Pengiriman (Cash) – {cur_p.card}")
+    c1, c2, c3 = cards(s)[:3]
+    set_lines(c1, [f"Resi Berasuransi {cur_p.card}", num(n_c),
+                   f"{pct(pct_c)} dari {num(len(cc))} resi Cash · {prv_p.card}: {pct(pct_p)}"])
+    set_lines(c2, ["Total Premi Asuransi", rp(prem_c),
+                   f"{prv_p.card} {rp_jt(prem_p)} ({pct(growth(prem_c, prem_p), sign=True)})"])
+    set_lines(c3, ["Rata-rata Premi / Resi Berasuransi", rp(avg_c), f"{prv_p.card}: {rp(avg_p)}"])
+
+    def per_sco(df, i):
+        x = df.assign(_i=i)
+        return (x.groupby("SCO").agg(prem=("_i", "sum"), n=("_i", lambda v: int((v > 0).sum())), tot=("_i", "size")))
+    ac, ap = per_sco(cc, ci), per_sco(pc, pi)
+    scos = sorted(set(ac.index) | set(ap.index), key=lambda k: -(ac["prem"].get(k, 0)))
+    g = lambda t, k, col: float(t[col].get(k, 0)) if len(t) else 0.0
+    ch = one(s, "!!chart", "Chart")
+    set_chart_title(ch, "Total premi asuransi per SCO (Rp ribu)")
+    set_chart(ch, scos, [(prv_p.abbr, [round(g(ap, k, "prem") / 1e3, 1) for k in scos]),
+                         (cur_p.abbr, [round(g(ac, k, "prem") / 1e3, 1) for k in scos])])
+    rows = []
+    for k in scos:
+        nc_, np_ = int(g(ac, k, "n")), int(g(ap, k, "n"))
+        rows.append([k, num(np_), num(nc_), pct(growth(nc_, np_), 0, sign=True),
+                     f"{num(g(ac, k, 'prem') / 1000)} rb", pct(nc_ / g(ac, k, "tot") if g(ac, k, "tot") else 0, 0)])
+    rows.append(["Total", num(n_p), num(n_c), pct(growth(n_c, n_p), 0, sign=True), f"{num(prem_c / 1000)} rb", pct(pct_c, 0)])
+    tb = one(s, "!!table", "Tabel SCO")
+    set_table(tb, rows, header=["SCO", f"Resi {_ab(prv_p, True)}", f"Resi {_ab(cur_p)}", "Δ", f"Premi {_ab(cur_p)}", "% Resi"])
+    lines = []
+    if len(ac) and ac["prem"].max() > 0:
+        hi = ac["prem"].idxmax()
+        pr = (ac["n"] / ac["tot"]).idxmax()
+        lines.append(f"Premi tertinggi: {hi} ({rp_jt(ac['prem'][hi], 2)}); % resi berasuransi tertinggi: {pr} ({pct(ac['n'][pr] / ac['tot'][pr])}).")
+    lines.append("Asuransi hanya tercatat pada KPI Cash.")
+    note = one(s, "!!note", "TextBox 18")
+    set_lines(note, lines)
+    fit_table(tb, _bottom(ch), note, note_h=620000)
+    return s
+
+
+# =====================================================================
+# SLIDE 4: HARI MASUK & PRODUKTIVITAS HARIAN SCO (Cash)
+# =====================================================================
+def _x_harimasuk(prs, X):
+    cur_df, prv_df, cur_p, prv_p = X["cur_df"], X["prv_df"], X["cur_p"], X["prv_p"]
+    cc, pc = cur_df[cur_df["_kpi"] == "cash"], prv_df[prv_df["_kpi"] == "cash"]
+    if cc.empty:
+        raise _Skip("tidak ada data Cash")
+
+    def per(df):
+        return df.groupby("SCO").agg(hari=("_day", "nunique"), n=("Revenue", "size"), rev=("Revenue", "sum"))
+    a, b = per(cc), per(pc)
+    scos = sorted(a.index, key=lambda k: -a["rev"][k] / max(a["hari"][k], 1))
+    rpd = lambda t, k: (t["rev"][k] / t["hari"][k]) if k in t.index and t["hari"][k] else 0.0
+    ept = lambda t, k: (t["n"][k] / t["hari"][k]) if k in t.index and t["hari"][k] else 0.0
+    H_c, H_p = int(a["hari"].sum()), int(b["hari"].sum())
+    ent_c, ent_p = a["n"].sum() / H_c, (b["n"].sum() / H_p if H_p else 0)
+    rev_c, rev_p = a["rev"].sum() / H_c, (b["rev"].sum() / H_p if H_p else 0)
+
+    s = clone_slide(prs, X["src"]["prod"])
+    _title(s, f"Hari Masuk & Produktivitas SCO (Cash) – {cur_p.card}")
+    c1, c2, c3 = cards(s)[:3]
+    set_lines(c1, ["Total Hari Masuk SCO", num(H_c), f"{len(a)} SCO · {prv_p.card}: {num(H_p)} hari"])
+    set_lines(c2, ["Rata-rata Shipment / Hari", num(ent_c, 1), f"{prv_p.card}: {num(ent_p, 1)} / hari"])
+    set_lines(c3, ["Rata-rata Revenue / Hari", rp(rev_c), f"{prv_p.card}: {rp(rev_p)}"])
+    ch = one(s, "!!chart", "Chart")
+    set_chart_title(ch, "Rata-rata revenue per hari masuk (Rp ribu)")
+    set_chart(ch, scos, [(prv_p.abbr, [round(rpd(b, k) / 1e3, 1) for k in scos]),
+                         (cur_p.abbr, [round(rpd(a, k) / 1e3, 1) for k in scos])])
+    rows = []
+    for k in scos:
+        hp = int(b["hari"][k]) if k in b.index else 0
+        rows.append([k, num(hp), num(a["hari"][k]), num(ept(a, k), 1), f"{num(rpd(a, k) / 1000)} rb",
+                     pct(growth(rpd(a, k), rpd(b, k)), 0, sign=True)])
+    rows.append(["Total", num(H_p), num(H_c), num(ent_c, 1), f"{num(rev_c / 1000)} rb", pct(growth(rev_c, rev_p), 0, sign=True)])
+    tb = one(s, "!!table", "Tabel SCO")
+    set_table(tb, rows, header=["SCO", f"Hari {_ab(prv_p, True)}", f"Hari {_ab(cur_p)}", "Shpmt/hr", "Rev/hari", "Δ Rev/hr"])
+    hi, lo = scos[0], scos[-1]
+    lines = [f"Rev/hari tertinggi: {hi} ({rp_jt(rpd(a, hi), 2)}); terendah: {lo} ({rp_jt(rpd(a, lo), 2)})."]
+    lines.append("Hari masuk = hari yang punya transaksi Cash.")
+    note = one(s, "!!note", "TextBox 18")
+    set_lines(note, lines)
+    fit_table(tb, _bottom(ch), note, note_h=620000)
+    return s
+
+
+# =====================================================================
+# SLIDE 5: KONTRIBUSI REVENUE PER SCO
+# =====================================================================
+def _x_kontribusi(prs, X):
+    cur_df, cur_p, C = X["cur_df"], X["cur_p"], X["C"]
+    if cur_df.empty or C["rev"] <= 0:
+        raise _Skip("tidak ada revenue")
+    g = cur_df.groupby("SCO").agg(rev=("Revenue", "sum"), n=("Revenue", "size")).sort_values("rev", ascending=False)
+    mix = cur_df.pivot_table(index="SCO", columns="_seg", values="Revenue", aggfunc="sum", fill_value=0)
+    tot, tship = C["rev"], C["ship"]
+
+    s = clone_slide(prs, X["src"]["segmen"])
+    _title(s, f"Kontribusi Revenue per SCO – {cur_p.card}")
+    ch = one(s, "!!chart", "Chart")
+    set_chart_title(ch, f"Porsi revenue per SCO {cur_p.card}")
+    set_chart(ch, list(g.index), [(f"Revenue {cur_p.abbr}", [round(v / 1e6, 4) for v in g["rev"]])])
+    _palette_from_doughnut(ch, len(g))
+    rows = [[k, num(r.n), num(r.rev), pct(r.rev / tot), num(r.rev / r.n if r.n else 0)] for k, r in g.iterrows()]
+    rows.append(["Total", num(tship), num(tot), "100,0%", num(tot / tship if tship else 0)])
+    tb = one(s, "!!table", "Tabel Segmen")
+    set_table(tb, rows, header=["SCO", "Shipment", "Revenue (Rp)", "Share", "Rp/shipment"])
+
+    top = g.index[0]
+    lines = [f"{top} kontributor terbesar: {pct(g['rev'].iloc[0] / tot)} dari revenue."]
+    if len(g) > 1:
+        lines[0] = lines[0][:-1] + f" (selisih ke {g.index[1]}: {rp_jt(g['rev'].iloc[0] - g['rev'].iloc[1])})."
+    cl = {k: (mix.loc[k, "Cashless"] / g["rev"][k]) if "Cashless" in mix.columns and g["rev"][k] else 0 for k in g.index}
+    if cl and max(cl.values()) > 0:
+        kc = max(cl, key=cl.get)
+        lines.append(f"Porsi Cashless tertinggi: {kc} ({pct(cl[kc])} dari revenue-nya).")
+    ap = g["rev"] / g["n"]
+    lines.append(f"Rp/shipment tertinggi: {ap.idxmax()} (Rp {num(ap.max())}).")
+    note = one(s, "!!note", "TextBox 15")
+    set_lines(note, lines)
+    fit_table(tb, _bottom(ch), note, note_h=1000000)
+    return s
+
+
+# =====================================================================
+# SLIDE 6: POLA OPERASIONAL (hari & jam tersibuk)
+# =====================================================================
+def _x_pola(prs, X):
+    cur_df, prv_df, cur_p, prv_p, C = X["cur_df"], X["prv_df"], X["cur_p"], X["prv_p"], X["C"]
+    hrs_c = cur_df["Date"].dt.hour.value_counts().sort_index()
+    if len(hrs_c) < 2:
+        raise _Skip("data jam tidak tersedia")
+    hrs_p = prv_df["Date"].dt.hour.value_counts().sort_index()
+    allh = list(range(int(min(hrs_c.index.min(), hrs_p.index.min() if len(hrs_p) else 99)),
+                      int(max(hrs_c.index.max(), hrs_p.index.max() if len(hrs_p) else -1)) + 1))
+    # buang jam ujung yang hampir kosong (<0.3% total) supaya grafik tidak melebar
+    thr = 0.003 * len(cur_df)
+    while len(allh) > 2 and hrs_c.get(allh[0], 0) < thr and hrs_p.get(allh[0], 0) < thr:
+        allh.pop(0)
+    while len(allh) > 2 and hrs_c.get(allh[-1], 0) < thr and hrs_p.get(allh[-1], 0) < thr:
+        allh.pop()
+    tot = len(cur_df)
+    pk = max(allh, key=lambda h: hrs_c.get(h, 0))
+    best3, best3_h = 0, allh[0]
+    for h in allh:
+        v = sum(hrs_c.get(h + k, 0) for k in range(3))
+        if v > best3:
+            best3, best3_h = v, h
+    dow = cur_df["Date"].dt.dayofweek.value_counts().reindex(range(7), fill_value=0)
+
+    s = clone_slide(prs, X["src"]["totally"])
+    _title(s, f"Pola Operasional – Hari & Jam Tersibuk ({cur_p.card})")
+    ch = one(s, "!!chart", "Chart")
+    set_chart_title(ch, f"Shipment per jam – {cur_p.abbr} vs {prv_p.abbr}")
+    set_chart(ch, [f"{h:02d}:00" for h in allh], [
+        (cur_p.abbr, [int(hrs_c.get(h, 0)) for h in allh]),
+        (prv_p.abbr, [int(hrs_p.get(h, 0)) for h in allh])])
+    try:
+        ch.chart.category_axis.axis_title.text_frame.text = "Jam operasional"
+    except Exception:
+        pass
+    set_lines(cards(s)[0], ["Jam tersibuk", f"{pk:02d}:00 – {pk + 1:02d}:00",
+                            f"{num(hrs_c.get(pk, 0))} shipment ({pct(hrs_c.get(pk, 0) / tot)} dari total)"])
+    rows = [[HARI[i], num(dow[i]), pct(dow[i] / tot)] for i in range(7)]
+    rows.append(["Total", num(tot), "100,0%"])
+    tb = one(s, "!!table", "Tabel Mingguan")
+    set_table(tb, rows, header=["Hari", "Shipment", "Share"])
+    hi, lo = int(dow.idxmax()), int(dow.idxmin())
+    lines = [f"Hari tersibuk: {HARI[hi]} ({num(dow[hi])} shipment); tersepi: {HARI[lo]} ({num(dow[lo])}).",
+             f"3 jam puncak ({best3_h:02d}:00–{best3_h + 3:02d}:00) memuat {pct(best3 / tot, 0)} shipment; "
+             f"dasar untuk atur shift & jadwal penjemputan."]
+    note = one(s, "!!note", "TextBox 16")
+    set_lines(note, lines)
+    fit_table(tb, _bottom(ch), note, note_h=900000)
+    return s
+
+
+# =====================================================================
+# SLIDE 7: CUSTOMER BARU vs HILANG
+# =====================================================================
+def _x_churn(prs, X):
+    cur_df, prv_df, cur_p, prv_p, C, P = (X[k] for k in ("cur_df", "prv_df", "cur_p", "prv_p", "C", "P"))
+    if prv_df.empty:
+        raise _Skip("tidak ada periode pembanding")
+
+    def per(df):
+        x = df[df["_cust_ok"]]
+        return x.groupby("Customer").agg(rev=("Revenue", "sum"), n=("Revenue", "size"))
+    a, b = per(cur_df), per(prv_df)
+    new_i, lost_i, kept_i = a.index.difference(b.index), b.index.difference(a.index), a.index.intersection(b.index)
+    new, lost = a.loc[new_i].sort_values("rev", ascending=False), b.loc[lost_i].sort_values("rev", ascending=False)
+
+    s = clone_slide(prs, X["src"]["top20cash"])
+    _title(s, f"Customer Baru vs Hilang – {prv_p.card} ke {cur_p.card}")
+    k1, k2, k3 = cards(s)[:3]
+    set_lines(k1, ["Customer Baru", num(len(new_i)), f"Revenue {rp_jt(new['rev'].sum())} (belum order di {prv_p.abbr})"])
+    set_lines(k2, ["Customer Hilang", num(len(lost_i)), f"Revenue {prv_p.abbr} {rp_jt(lost['rev'].sum())} (tidak lanjut)"])
+    set_lines(k3, ["Customer Bertahan", num(len(kept_i)), f"{pct(len(kept_i) / len(b) if len(b) else 0)} dari customer {prv_p.abbr}"])
+    _card_value_color(k1, C_GREEN)
+    _card_value_color(k2, C_RED)
+
+    rows = []
+    for i, (nm, r) in enumerate(lost.head(10).iterrows(), start=1):
+        rows.append([str(i), str(nm), num(r.rev), "0", "Hilang", num(r.n), pct(r.rev / P["rev"] if P["rev"] else 0)])
+    nh = len(rows)
+    for i, (nm, r) in enumerate(new.head(10).iterrows(), start=1):
+        rows.append([str(i), str(nm), "0", num(r.rev), "Baru", num(r.n), pct(r.rev / C["rev"] if C["rev"] else 0)])
+    if not rows:
+        raise _Skip("tidak ada customer baru/hilang")
+    tb = one(s, "!!table", "Tabel Top 20 CASH")
+    set_table(tb, rows, has_total=False,
+              header=["No", "Customer", f"Rev {_ab(prv_p, True)}", f"Rev {_ab(cur_p)}", "Status", "Shpmt", "Share"])
+    for i in range(len(rows)):
+        _color_cell(tb, i + 1, 4, C_RED if i < nh else C_GREEN)
+    set_lines(one(s, "!!note", "TextBox 17"),
+              [f'Hilang = order di {prv_p.card} tapi tidak di {cur_p.card}; Baru = kebalikannya. '
+               f'Top 10 tiap kelompok menurut revenue; Share = % dari revenue periodenya.'])
+    return s
+
+
+# =====================================================================
+# SLIDE 8: TOP DESTINASI
+# =====================================================================
+def _clean_dest(v, kpi):
+    if pd.isna(v) or str(v).strip() in ("", "-"):
+        return None
+    t = str(v).strip().upper()
+    if kpi == "cashless":
+        return DEST_CODE_MAP.get(t[:3], t[:3])
+    return t.split(",")[0].strip().title()
+
+
+def _x_destinasi(prs, X):
+    cur_df, prv_df, cur_p, prv_p = X["cur_df"], X["prv_df"], X["cur_p"], X["prv_p"]
+    if "Destination" not in cur_df.columns:
+        raise _Skip("kolom Destination tidak ada")
+
+    def dest(df, kpi):
+        x = df[df["_kpi"] == kpi]
+        return x.assign(_d=x["Destination"].map(lambda v: _clean_dest(v, kpi))).dropna(subset=["_d"]) \
+                .groupby("_d").agg(n=("Revenue", "size"), rev=("Revenue", "sum"))
+    ca, cb = dest(cur_df, "cash"), dest(prv_df, "cash")
+    la, lb = dest(cur_df, "cashless"), dest(prv_df, "cashless")
+    if ca.empty and la.empty:
+        raise _Skip("tidak ada data destinasi")
+    ca = ca.sort_values("n", ascending=False)
+    la = la.sort_values("n", ascending=False)
+
+    s = clone_slide(prs, X["src"]["prod"])
+    _title(s, f"Top Destinasi Pengiriman – {cur_p.card}")
+    k1, k2, k3 = cards(s)[:3]
+    top10 = ca["n"].head(10).sum() / ca["n"].sum() if ca["n"].sum() else 0
+    set_lines(k1, ["Destinasi Unik (Cash)", num(len(ca)), f"{prv_p.card}: {num(len(cb))} destinasi"])
+    set_lines(k2, ["Top 10 Destinasi Cash", pct(top10), "dari total shipment Cash"])
+    if len(la):
+        set_lines(k3, ["Kota Tujuan Cashless", num(len(la)), f"Terbesar: {la.index[0]} ({pct(la['n'].iloc[0] / la['n'].sum())})"])
+    else:
+        set_lines(k3, ["Kota Tujuan Cashless", "-", "Tidak ada data"])
+
+    ch = one(s, "!!chart", "Chart")
+    t8 = ca.head(8)
+    set_chart_title(ch, "Top 8 destinasi Cash (kecamatan) – jumlah shipment")
+    set_chart(ch, list(t8.index), [(prv_p.abbr, [int(cb["n"].get(k, 0)) for k in t8.index]),
+                                   (cur_p.abbr, [int(v) for v in t8["n"]])])
+
+    tb = one(s, "!!table", "Tabel SCO")
+    tot_l = la["n"].sum() if len(la) else 0
+    rev_l = la["rev"].sum() if len(la) else 0
+    rows = []
+    for k, r in la.head(6).iterrows():
+        pn = int(lb["n"].get(k, 0))
+        rows.append([k, num(pn), num(r.n), pct(growth(r.n, pn), 0, sign=True), f"{num(r.rev / 1000)} rb", pct(r.n / tot_l)])
+    if len(la) > 6:
+        rest = la.iloc[6:]
+        pn = int(lb["n"].sum() - sum(lb["n"].get(k, 0) for k in la.head(6).index)) if len(lb) else 0
+        rows.append(["Lainnya", num(pn), num(rest["n"].sum()), pct(growth(rest["n"].sum(), pn), 0, sign=True),
+                     f"{num(rest['rev'].sum() / 1000)} rb", pct(rest["n"].sum() / tot_l)])
+    if not rows:
+        rows = [["-", "", "", "", "", ""]]
+    else:
+        rows.append(["Total", num(lb["n"].sum() if len(lb) else 0), num(tot_l),
+                     pct(growth(tot_l, lb["n"].sum() if len(lb) else 0), 0, sign=True), f"{num(rev_l / 1000)} rb", "100%"])
+    set_table(tb, rows, header=["Kota (Cashless)", f"Shpmt {_ab(prv_p, True)}", f"Shpmt {_ab(cur_p)}", "Δ", f"Rev {_ab(cur_p)}", "Share"])
+    lines = ["Destinasi Cash: " + ", ".join(f"{k} ({num(v)})" for k, v in ca["n"].head(3).items()) + "."]
+    lines.append("Cashless: kode cabang tujuan dipetakan ke kota; kode yang belum terpetakan tampil apa adanya.")
+    note = one(s, "!!note", "TextBox 18")
+    set_lines(note, lines)
+    fit_table(tb, _bottom(ch), note, note_h=760000)
+    return s
+
+
+# =====================================================================
+# PENYUSUN SLIDE TAMBAHAN
+# =====================================================================
+_EXTRA_PLAN = [
+    # (nama, fungsi, slide acuan posisi (judul diawali ...), kunci slide sumber yang diduplikasi)
+    ("Tren revenue bulanan", _x_tren, "PERTUMBUHAN REVENUE", "growth"),
+    ("Layanan & metode pembayaran", _x_layanan, "BREAKDOWN REVENUE PER SEGMEN", "segmen"),
+    ("Asuransi pengiriman", _x_asuransi, "BREAKDOWN REVENUE PER SEGMEN", "prod"),
+    ("Hari masuk & produktivitas SCO", _x_harimasuk, "PRODUCTIVITY", "prod"),
+    ("Kontribusi revenue per SCO", _x_kontribusi, "PRODUCTIVITY", "segmen"),
+    ("Pola operasional (hari & jam)", _x_pola, "PRODUCTIVITY", "totally"),
+    ("Customer baru vs hilang", _x_churn, "TOP 20 CUSTOMER CASHLESS", "top20cash"),
+    ("Top destinasi", _x_destinasi, "TOP 20 CUSTOMER CASHLESS", "prod"),
+]
+
+
+def build_extra_slides(prs, X):
+    """Tambah slide baru. Satu slide gagal/dilewati TIDAK menggagalkan slide lain maupun slide lama."""
+    X["src"] = {"growth": find_slide(prs, "PERTUMBUHAN REVENUE"),
+                "segmen": find_slide(prs, "BREAKDOWN REVENUE PER SEGMEN"),
+                "prod": find_slide(prs, "PRODUCTIVITY"),
+                "totally": find_slide(prs, "REVENUE VS TARGET – TOTALLY"),
+                "top20cash": find_slide(prs, "TOP 20 CUSTOMER CASH")}
+    placed = {}
+    for name, fn, anchor, need in _EXTRA_PLAN:
+        n0, m0, ok = len(prs.slides), len(MISSING), False
+        try:
+            if X["src"][need] is None:
+                raise _Skip("slide acuan tidak ada di template")
+            slide = fn(prs, X)
+            if len(MISSING) > m0:
+                raise ValueError("shape template tidak ditemukan: " + "; ".join(MISSING[m0:]))
+            at = find_slide(prs, anchor)
+            base = _slide_index(prs, at) if at is not None else len(prs.slides) - 2
+            k = placed.get(anchor, 0)
+            _move_slide(prs, slide, max(base, 0) + 1 + k)
+            placed[anchor] = k + 1
+            ok = True
+        except _Skip as e:
+            WARNINGS.append(f"Slide '{name}' dilewati: {e}.")
+        except Exception as e:
+            WARNINGS.append(f"Slide '{name}' gagal dibuat ({type(e).__name__}: {e}).")
+        finally:
+            del MISSING[m0:]
+            if not ok:
+                while len(prs.slides) > n0:
+                    _drop_slide(prs, prs.slides[len(prs.slides) - 1])
+
+
+def renumber_pages(prs):
+    """Nomor halaman statis di template (mis. '04') disamakan dengan urutan slide sebenarnya."""
+    H = prs.slide_height
+    for i, s in enumerate(prs.slides, start=1):
+        for sh in s.shapes:
+            if sh.has_text_frame and re.fullmatch(r"\d{1,2}", sh.text_frame.text.strip()) and sh.top > H * 0.9:
+                set_lines(sh, [f"{i:02d}"])
