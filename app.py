@@ -14,158 +14,370 @@ import sqlite3
 from ppt_builder import render_ppt_report_page
 
 # ==========================================
-# 1. SETTING HALAMAN & INJEKSI CSS PREMIUM
+# 1. PREMIUM DESIGN SYSTEM — KP GRAND TARUMA
 # ==========================================
-st.set_page_config(page_title="Dashboard SCO", page_icon="📦", layout="wide")
+st.set_page_config(page_title="Dashboard SCO | KP Grand Taruma", page_icon="📦", layout="wide")
 
-# ------------------------------------------
-# PALET WARNA BRAND (dipakai konsisten di semua chart)
-# ------------------------------------------
-BRAND_TEAL = "#64ffda"
-BRAND_TEAL_DARK = "#0f9b8e"
-BRAND_GOLD = "#ffd166"
-BRAND_CYAN = "#00b4d8"
-BRAND_WHITE = "#ffffff"
+# Palet chart: evergreen, champagne, slate, dan sage.
+# Sengaja dibuat tenang agar data menjadi fokus utama.
+BRAND_TEAL = "#47786B"
+BRAND_TEAL_DARK = "#315E53"
+BRAND_GOLD = "#B8945B"
+BRAND_CYAN = "#688A94"
+BRAND_WHITE = "#F7F5F0"
+BRAND_CATEGORICAL = [
+    BRAND_TEAL, BRAND_GOLD, BRAND_CYAN, "#849B8F",
+    "#A7B9AD", "#C58E78", "#7893A2", "#9B8C78"
+]
+BRAND_SEQUENTIAL = ["#DCE8E1", "#B9CEC2", "#8EAF9F", "#648C7B", "#3F6E60"]
+BRAND_SEQUENTIAL_GOLD = ["#F0E7D8", "#E2D0B1", "#D1B78D", "#B8945B", "#8F6F43"]
 
-# Palet kategorikal (dipakai utk chart per-SCO, per-layanan, dll)
-BRAND_CATEGORICAL = [BRAND_TEAL, BRAND_GOLD, BRAND_CYAN, "#0096c7", "#48cae4", "#ffe066", "#80ffdb", "#ade8f4"]
-
-# Palet sequential/gradient (dipakai utk chart yang di-rank by value, ex: Top Customer)
-BRAND_SEQUENTIAL = ["#0f9b8e", "#14b8a6", "#2dd4bf", "#5eead4", "#99f6e4", "#64ffda"]
-BRAND_SEQUENTIAL_GOLD = ["#7a5c00", "#b8860b", "#daa520", "#e8b923", "#ffd166", "#ffe699"]
 
 def add_custom_css():
-    st.markdown("""
+    st.markdown(r"""
     <style>
-    /* Injeksi Google Fonts (Plus Jakarta Sans) */
-    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
-    
-    html, body, [class*="css"] {
-        font-family: 'Plus Jakarta Sans', sans-serif !important;
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap');
+
+    :root {
+        --canvas: #F3F2ED;
+        --surface: #FFFFFF;
+        --surface-soft: #F8F7F3;
+        --ink: #24332F;
+        --muted: #74817B;
+        --line: #E5E5DE;
+        --forest: #1D3932;
+        --forest-2: #28483F;
+        --brass: #B8945B;
+        --sage: #47786B;
+        --danger: #B86F65;
+        --radius: 15px;
     }
-    
-    [data-testid="stAppViewContainer"] {
-        background: linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%);
-        color: #ffffff;
+
+    html, body, [class*="css"], [data-testid="stAppViewContainer"] {
+        font-family: 'DM Sans', 'Segoe UI', sans-serif !important;
     }
-    [data-testid="stHeader"] { background: rgba(0,0,0,0); }
+    .stApp, [data-testid="stAppViewContainer"] {
+        background: var(--canvas) !important;
+        color: var(--ink) !important;
+    }
+    [data-testid="stHeader"] {
+        background: rgba(243,242,237,.88) !important;
+        backdrop-filter: blur(10px);
+    }
+    [data-testid="stToolbar"] { right: 1.25rem; }
+    .main .block-container {
+        max-width: 1680px;
+        padding: 2rem 2.6rem 3rem;
+    }
+    @media (max-width: 900px) {
+        .main .block-container { padding: 1.2rem 1rem 2rem; }
+    }
+
+    /* Typography: clean, editorial, and restrained */
+    h1, h2, h3, h4 {
+        color: var(--ink) !important;
+        font-family: 'DM Sans', sans-serif !important;
+        letter-spacing: -0.035em !important;
+        font-weight: 700 !important;
+    }
+    h1 { font-size: clamp(1.8rem, 2.2vw, 2.45rem) !important; }
+    h2 { font-size: 1.55rem !important; }
+    h3 { font-size: 1.18rem !important; }
+    p, label, .stMarkdown, [data-testid="stCaptionContainer"] {
+        color: var(--ink);
+    }
+    [data-testid="stCaptionContainer"] p,
+    .stCaption, small { color: var(--muted) !important; }
+    a { color: var(--sage) !important; }
+    hr {
+        border: none !important;
+        border-top: 1px solid var(--line) !important;
+        margin: 1.55rem 0 !important;
+    }
+
+    /* Sidebar: deep evergreen, no glass effects */
     [data-testid="stSidebar"] {
-        background: rgba(15, 32, 39, 0.6) !important;
-        backdrop-filter: blur(15px);
-        -webkit-backdrop-filter: blur(15px);
-        border-right: 1px solid rgba(255, 255, 255, 0.1);
+        background: var(--forest) !important;
+        border-right: 1px solid rgba(255,255,255,.07);
     }
+    [data-testid="stSidebar"] > div:first-child { background: var(--forest) !important; }
+    [data-testid="stSidebar"] [data-testid="stMarkdownContainer"],
+    [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p,
+    [data-testid="stSidebar"] label,
+    [data-testid="stSidebar"] h1,
+    [data-testid="stSidebar"] h2,
+    [data-testid="stSidebar"] h3,
+    [data-testid="stSidebar"] .stCaption {
+        color: #E7ECE7 !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stImage"] {
+        display: flex; justify-content: center; padding: .4rem 0 .7rem;
+    }
+    [data-testid="stSidebar"] img {
+        max-width: 76px; border-radius: 12px; opacity: .95;
+        filter: drop-shadow(0 5px 12px rgba(0,0,0,.18));
+    }
+    [data-testid="stSidebar"] hr {
+        border-top-color: rgba(255,255,255,.13) !important;
+        margin: 1.1rem 0 !important;
+    }
+    [data-testid="stSidebar"] [data-baseweb="select"] > div,
+    [data-testid="stSidebar"] [data-baseweb="input"] > div,
+    [data-testid="stSidebar"] [data-baseweb="textarea"] > div {
+        background: #27483F !important;
+        border: 1px solid #3B5D53 !important;
+        border-radius: 10px !important;
+        color: #F5F6F2 !important;
+    }
+    [data-testid="stSidebar"] input,
+    [data-testid="stSidebar"] [data-baseweb="select"] *,
+    [data-testid="stSidebar"] [data-baseweb="tag"] {
+        color: #F5F6F2 !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stRadio"] label {
+        color: #E7ECE7 !important;
+    }
+
+    /* Metric cards: flat white surface with fine border */
     [data-testid="stMetric"] {
-        background: rgba(255, 255, 255, 0.05);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        border-radius: 15px;
-        padding: 20px;
-        box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
-        transition: transform 0.3s ease, box-shadow 0.3s ease, border 0.3s ease;
+        background: var(--surface) !important;
+        border: 1px solid var(--line) !important;
+        border-radius: var(--radius) !important;
+        padding: 1.15rem 1.25rem !important;
+        box-shadow: 0 2px 8px rgba(30,48,41,.035) !important;
+        min-height: 116px;
+        transition: border-color .18s ease, box-shadow .18s ease;
     }
     [data-testid="stMetric"]:hover {
-        transform: translateY(-5px);
-        box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.5);
-        border: 1px solid rgba(100, 255, 218, 0.4);
+        border-color: #CFCFC4 !important;
+        box-shadow: 0 5px 16px rgba(30,48,41,.07) !important;
+        transform: none !important;
     }
-    [data-testid="stMetricLabel"] { color: #a8b2d1 !important; font-weight: 600; font-size: 1.1rem; }
-    [data-testid="stMetricValue"] { color: #64ffda !important; font-weight: 800; }
-    
+    [data-testid="stMetricLabel"] {
+        color: var(--muted) !important;
+        font-size: .76rem !important;
+        line-height: 1.35 !important;
+        font-weight: 700 !important;
+        letter-spacing: .055em !important;
+        text-transform: uppercase;
+    }
+    [data-testid="stMetricValue"] {
+        color: var(--forest) !important;
+        font-size: clamp(1.22rem, 1.7vw, 1.75rem) !important;
+        line-height: 1.25 !important;
+        font-weight: 700 !important;
+        letter-spacing: -.035em !important;
+    }
+    [data-testid="stMetricDelta"] { font-size: .78rem !important; font-weight: 600 !important; }
+
+    /* Navigation tabs */
     .stTabs [data-baseweb="tab-list"] {
-        gap: 10px; background-color: rgba(255, 255, 255, 0.05);
-        border-radius: 15px; padding: 10px; box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
+        gap: .25rem !important;
+        background: transparent !important;
+        border-bottom: 1px solid var(--line) !important;
+        padding: 0 .15rem !important;
     }
     .stTabs [data-baseweb="tab"] {
-        background-color: transparent !important; border-radius: 10px !important;
-        color: #a8b2d1 !important; padding: 10px 20px; font-weight: 600;
-        transition: all 0.3s ease;
+        background: transparent !important;
+        color: #78847E !important;
+        border: none !important;
+        border-radius: 9px 9px 0 0 !important;
+        padding: .78rem .95rem !important;
+        font-size: .83rem !important;
+        font-weight: 600 !important;
+        transition: color .18s ease, background .18s ease;
+    }
+    .stTabs [data-baseweb="tab"]:hover {
+        color: var(--forest) !important;
+        background: #EAEDE7 !important;
     }
     .stTabs [aria-selected="true"] {
-        background-color: rgba(100, 255, 218, 0.1) !important; color: #64ffda !important;
-        border: 1px solid rgba(100, 255, 218, 0.3) !important; box-shadow: 0 0 15px rgba(100, 255, 218, 0.1);
+        color: var(--forest) !important;
+        background: #E6ECE6 !important;
+        box-shadow: inset 0 -2px 0 var(--brass) !important;
     }
-    h1, h2, h3, p, .stMarkdown { color: #ffffff !important; }
-    
+    .stTabs [data-baseweb="tab-highlight"] { background: var(--brass) !important; }
+    .stTabs [data-baseweb="tab-border"] { background: var(--line) !important; }
+
+    /* Insight panels */
     .insight-box {
-        background: linear-gradient(90deg, rgba(100, 255, 218, 0.15) 0%, rgba(100, 255, 218, 0.0) 100%);
-        border-left: 5px solid #64ffda;
-        padding: 15px 20px;
-        border-radius: 5px 15px 15px 5px;
-        margin-bottom: 25px;
-        font-size: 1.1rem;
-        color: #e6f1ff;
-        box-shadow: 0 4px 15px rgba(0,0,0,0.1);
-        transition: box-shadow 0.3s ease;
+        background: #F8F5EE;
+        border: 1px solid #E9E1D2;
+        border-left: 3px solid var(--brass);
+        border-radius: 12px;
+        padding: 1rem 1.2rem;
+        margin: .35rem 0 1.25rem;
+        color: #48534D;
+        font-size: .93rem;
+        line-height: 1.7;
+        box-shadow: 0 2px 7px rgba(38,48,42,.025);
     }
-    .insight-box:hover {
-        box-shadow: 0 4px 20px rgba(100, 255, 218, 0.25);
-    }
+    .insight-box b { color: var(--forest); }
     .insight-box.insight-warning {
-        background: linear-gradient(90deg, rgba(255, 209, 102, 0.15) 0%, rgba(255, 209, 102, 0.0) 100%);
-        border-left: 5px solid #ffd166;
+        background: #F8F1EF;
+        border-color: #EEDBD6;
+        border-left-color: var(--danger);
     }
 
-    /* ============ POLISH: Chart container hover glow ============ */
-    [data-testid="stVegaLiteChart"], [data-testid="stArrowVegaLiteChart"] {
-        border-radius: 15px;
-        padding: 10px;
-        transition: box-shadow 0.35s ease, transform 0.25s ease, background 0.35s ease;
-        border: 1px solid transparent;
+    /* Charts and map surfaces */
+    [data-testid="stVegaLiteChart"],
+    [data-testid="stArrowVegaLiteChart"] {
+        background: var(--surface) !important;
+        border: 1px solid var(--line) !important;
+        border-radius: var(--radius) !important;
+        padding: .55rem .65rem !important;
+        box-shadow: 0 2px 8px rgba(30,48,41,.025) !important;
     }
-    [data-testid="stVegaLiteChart"]:hover, [data-testid="stArrowVegaLiteChart"]:hover {
-        box-shadow: 0 8px 30px rgba(100, 255, 218, 0.15);
-        border: 1px solid rgba(100, 255, 218, 0.25);
-        background: rgba(255, 255, 255, 0.02);
-    }
-    
-    /* pydeck map container glow */
     [data-testid="stDeckGlJsonChart"] {
-        border-radius: 15px;
+        border-radius: var(--radius) !important;
         overflow: hidden;
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
-        transition: box-shadow 0.35s ease, border 0.35s ease;
-    }
-    [data-testid="stDeckGlJsonChart"]:hover {
-        box-shadow: 0 12px 40px rgba(100, 255, 218, 0.2);
-        border: 1px solid rgba(100, 255, 218, 0.3);
+        border: 1px solid var(--line) !important;
+        box-shadow: 0 3px 12px rgba(30,48,41,.06) !important;
     }
 
-    /* ============ POLISH: Dataframe/table rounded corners ============ */
-    [data-testid="stDataFrame"] {
-        border-radius: 15px;
-        overflow: hidden;
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.25);
-        transition: box-shadow 0.3s ease, border 0.3s ease;
-    }
-    [data-testid="stDataFrame"]:hover {
-        box-shadow: 0 10px 36px rgba(100, 255, 218, 0.15);
-        border: 1px solid rgba(100, 255, 218, 0.25);
-    }
-
-    /* ============ FOOTER ============ */
-    .app-footer {
-        text-align: center;
-        color: #a8b2d1;
-        padding: 28px 0 10px 0;
-        font-size: 0.85rem;
-        opacity: 0.8;
-        border-top: 1px solid rgba(255,255,255,0.08);
-        margin-top: 30px;
-    }
-    .app-footer b { color: #64ffda; }
-
-    /* ============ st.toast styling nudge ============ */
-    [data-testid="stToast"] {
-        background: rgba(15, 32, 39, 0.95) !important;
-        border: 1px solid rgba(100, 255, 218, 0.3) !important;
+    /* Tables */
+    [data-testid="stDataFrame"],
+    [data-testid="stTable"] {
+        background: var(--surface) !important;
+        border: 1px solid var(--line) !important;
         border-radius: 12px !important;
+        overflow: hidden;
+        box-shadow: 0 2px 8px rgba(30,48,41,.025) !important;
+    }
+    [data-testid="stDataFrame"] [role="columnheader"] {
+        background: #F4F5F1 !important;
+        color: #53615A !important;
+        font-weight: 700 !important;
+    }
+
+    /* Inputs and selection controls */
+    [data-baseweb="select"] > div,
+    [data-baseweb="input"] > div,
+    [data-baseweb="textarea"] > div,
+    [data-testid="stDateInput"] input,
+    [data-testid="stNumberInput"] input {
+        background: var(--surface) !important;
+        border: 1px solid #DCDDD5 !important;
+        border-radius: 9px !important;
+        color: var(--ink) !important;
+    }
+    [data-baseweb="select"] > div:focus-within,
+    [data-baseweb="input"] > div:focus-within {
+        border-color: var(--sage) !important;
+        box-shadow: 0 0 0 1px var(--sage) !important;
+    }
+    [data-testid="stMultiSelect"] [data-baseweb="tag"] {
+        background: #E7EEE8 !important;
+        border-radius: 6px !important;
+    }
+    [data-testid="stMultiSelect"] [data-baseweb="tag"] * { color: var(--forest) !important; }
+
+    /* Buttons */
+    .stButton > button, .stDownloadButton > button,
+    [data-testid="stFormSubmitButton"] > button {
+        background: var(--forest) !important;
+        color: #FFFFFF !important;
+        border: 1px solid var(--forest) !important;
+        border-radius: 9px !important;
+        padding: .58rem 1rem !important;
+        font-weight: 700 !important;
+        letter-spacing: .005em;
+        box-shadow: none !important;
+        transition: background .18s ease, border-color .18s ease, transform .18s ease;
+    }
+    .stButton > button:hover, .stDownloadButton > button:hover,
+    [data-testid="stFormSubmitButton"] > button:hover {
+        background: var(--forest-2) !important;
+        border-color: var(--forest-2) !important;
+        transform: translateY(-1px);
+    }
+    .stButton > button:focus, .stDownloadButton > button:focus {
+        box-shadow: 0 0 0 2px rgba(184,148,91,.25) !important;
+    }
+
+    /* Alerts, expanders, and toast */
+    [data-testid="stAlert"] {
+        border-radius: 11px !important;
+        border: 1px solid var(--line) !important;
+    }
+    [data-testid="stExpander"] {
+        background: var(--surface) !important;
+        border: 1px solid var(--line) !important;
+        border-radius: 11px !important;
+    }
+    [data-testid="stToast"] {
+        background: #203B34 !important;
+        border: 1px solid #3F6257 !important;
+        border-radius: 10px !important;
+        color: #FFFFFF !important;
+    }
+
+    /* Hero header and footer */
+    .hero-panel {
+        position: relative;
+        width: 100%;
+        min-height: 245px;
+        display: flex;
+        align-items: center;
+        padding: 2.65rem 3rem;
+        margin: .1rem 0 1.65rem;
+        border-radius: 17px;
+        background-size: cover;
+        background-position: center 58%;
+        border: 1px solid rgba(255,255,255,.22);
+        box-shadow: 0 12px 30px rgba(25,43,36,.13);
+        overflow: hidden;
+    }
+    .hero-content { position: relative; z-index: 1; max-width: 760px; }
+    .hero-kicker {
+        display: flex; align-items: center; gap: .55rem;
+        color: #D7C5A4; font-size: .72rem; font-weight: 700;
+        letter-spacing: .16em; text-transform: uppercase;
+        margin-bottom: 1rem;
+    }
+    .hero-kicker-dot {
+        width: 7px; height: 7px; border-radius: 50%;
+        background: #C5A36D; display: inline-block;
+    }
+    .hero-title {
+        color: #FFFFFF !important; font-size: clamp(2rem, 3.2vw, 3.15rem);
+        line-height: 1.08; letter-spacing: -.055em;
+        font-weight: 700; margin: 0;
+    }
+    .hero-description {
+        color: rgba(246,247,241,.86); font-size: .98rem;
+        line-height: 1.65; margin-top: .9rem;
+    }
+    .hero-meta {
+        display: flex; align-items: center; gap: .7rem;
+        flex-wrap: wrap; margin-top: 1.25rem;
+        color: rgba(246,247,241,.78); font-size: .79rem;
+    }
+    .hero-pill {
+        display: inline-flex; align-items: center;
+        color: #F7F2E7; background: rgba(184,148,91,.2);
+        border: 1px solid rgba(215,191,151,.48);
+        border-radius: 999px; padding: .32rem .75rem;
+        font-size: .72rem; font-weight: 700; letter-spacing: .07em;
+        text-transform: uppercase;
+    }
+    .app-footer {
+        text-align: center; color: var(--muted);
+        padding: 1.7rem .5rem .4rem; font-size: .78rem;
+        border-top: 1px solid var(--line); margin-top: 2.5rem;
+        line-height: 1.8;
+    }
+    .app-footer b { color: var(--forest); font-weight: 700; }
+
+    @media (max-width: 700px) {
+        .hero-panel { min-height: 230px; padding: 1.65rem 1.35rem; }
+        .hero-description { font-size: .88rem; }
+        .stTabs [data-baseweb="tab"] { padding: .65rem .7rem !important; }
     }
     </style>
     """, unsafe_allow_html=True)
+
+
 
 add_custom_css()
 
@@ -186,25 +398,31 @@ lottie_empty = load_lottieurl("https://lottie.host/8c0678a3-2c1b-4171-af63-14631
 
 
 # ==========================================
-# 2. TEMA ALTAIR GLOBAL (SEAMLESS BACKGROUND)
+# 2. TEMA ALTAIR GLOBAL — PREMIUM LIGHT
 # ==========================================
-def altair_dark_theme():
+def altair_premium_theme():
     return {
         "config": {
             "background": "transparent",
             "view": {"stroke": "transparent"},
+            "font": "DM Sans",
             "axis": {
-                "labelColor": "#a8b2d1",
-                "titleColor": "#a8b2d1",
-                "gridColor": "rgba(255,255,255,0.05)",
-                "domainColor": "rgba(255,255,255,0.1)",
-                "tickColor": "rgba(255,255,255,0.1)"
+                "labelColor": "#74817B",
+                "titleColor": "#65736C",
+                "gridColor": "#E9EBE5",
+                "domainColor": "#D9DED7",
+                "tickColor": "#D9DED7",
+                "labelFontSize": 11,
+                "titleFontSize": 11,
+                "titleFontWeight": 600
             },
             "legend": {
-                "labelColor": "#a8b2d1",
-                "titleColor": "#a8b2d1"
+                "labelColor": "#65736C",
+                "titleColor": "#43534B",
+                "labelFontSize": 11,
+                "titleFontSize": 11
             },
-            "title": {"color": "#ffffff"},
+            "title": {"color": "#24332F", "font": "DM Sans", "fontSize": 13},
             "range": {
                 "category": BRAND_CATEGORICAL,
                 "heatmap": BRAND_SEQUENTIAL,
@@ -212,8 +430,10 @@ def altair_dark_theme():
             }
         }
     }
-alt.themes.register("dark_custom", altair_dark_theme)
-alt.themes.enable("dark_custom")
+
+
+alt.themes.register("premium_light", altair_premium_theme)
+alt.themes.enable("premium_light")
 
 # ==========================================
 # NOTIFIKASI TOAST (Hanya muncul sekali saat web di-load)
@@ -299,7 +519,7 @@ def style_top_row(df):
 
     def _highlight(row):
         if row.name == df.index[0]:
-            return ['background-color: rgba(255, 209, 102, 0.18); font-weight: 700;'] * len(row)
+            return ['background-color: rgba(184, 148, 91, 0.14); font-weight: 700;'] * len(row)
         return [''] * len(row)
 
     return df.style.apply(_highlight, axis=1)
@@ -307,7 +527,7 @@ def style_top_row(df):
 # ==========================================
 # FITUR: ANALISA FAKTOR REVENUE
 # ==========================================
-WARNA_TURUN = "#ff6b6b"
+WARNA_TURUN = "#B86F65"
 
 def rupiah_selisih(val):
     tanda = "+" if val > 0.5 else "-" if val < -0.5 else ""
@@ -378,7 +598,7 @@ def tampil_dimensi(df_a, df_b, kolom, label):
 
 def render_analisa_faktor(df_sumber):
     st.header("🔍 Analisa Faktor Revenue SCO")
-    st.markdown("<p style='color:#a8b2d1 !important;'>Bandingkan dua periode untuk gabungan semua KPI (Cash + Cashless). Halaman ini <b>tidak terpengaruh filter Sidebar</b>.</p>", unsafe_allow_html=True)
+    st.markdown("<p style='color:#74817B !important;'>Bandingkan dua periode untuk gabungan semua KPI (Cash + Cashless). Halaman ini <b>tidak terpengaruh filter Sidebar</b>.</p>", unsafe_allow_html=True)
 
     if df_sumber is None or df_sumber.empty:
         st.info("Belum ada data.")
@@ -647,32 +867,27 @@ st.sidebar.download_button(
 )
 
 # ==========================================
-# TAMPILAN DASHBOARD (HERO HEADER)
+# TAMPILAN DASHBOARD — EDITORIAL HERO
 # ==========================================
+hero_kpi = html.escape(str(selected_kpi))
+hero_start_date = pd.Timestamp(start_date).strftime("%d %b %Y")
+hero_end_date = pd.Timestamp(end_date).strftime("%d %b %Y")
 st.markdown(f"""
-<div style="
-    position: relative;
-    width: 100%;
-    padding: 110px 32px;
-    border-radius: 20px;
-    margin-bottom: 25px;
-    background: linear-gradient(90deg, rgba(15, 32, 39, 0.75) 0%, rgba(15, 32, 39, 0.3) 50%, rgba(15, 32, 39, 0.0) 100%),
-                url('data:image/jpeg;base64,{HEADER_PHOTO_B64}');
-    background-size: cover;
-    background-position: center 80%;
-    border: 1px solid rgba(100, 255, 218, 0.35);
-    box-shadow: 0 10px 35px rgba(0, 0, 0, 0.5);
-    overflow: hidden;
-">
-    <div style="position: relative; z-index: 2; max-width: 75%;">
-        <div style="font-size: 2.2rem; font-weight: 800; color: #ffffff; line-height: 1.2; text-shadow: 0 2px 10px rgba(0,0,0,0.85);">
-            📊 Dashboard Enterprise KP Grand Taruma
+<div class="hero-panel" style="background-image: linear-gradient(90deg,
+    rgba(21, 43, 37, .96) 0%, rgba(21, 43, 37, .83) 48%, rgba(21, 43, 37, .28) 100%),
+    url('data:image/jpeg;base64,{HEADER_PHOTO_B64}');">
+    <div class="hero-content">
+        <div class="hero-kicker"><span class="hero-kicker-dot"></span> KP GRAND TARUMA · OPERATIONS INTELLIGENCE</div>
+        <h1 class="hero-title">Dashboard Performance</h1>
+        <div class="hero-description">
+            Satu pandangan terpadu untuk memantau revenue, produktivitas SCO, layanan,
+            dan pergerakan operasional.
         </div>
-        <div style="color: #64ffda; font-size: 1.15rem; font-weight: 700; margin-top: 8px; text-shadow: 0 2px 8px rgba(0,0,0,0.85);">
-            By Yusuf Zulkarnaen
-        </div>
-        <div style="color: #e6f1ff; font-size: 0.95rem; font-weight: 600; margin-top: 14px; opacity: 0.95;">
-            Sedang menampilkan analitik untuk pilar: <b style="color: #ffd166; text-transform: uppercase;">{selected_kpi}</b>
+        <div class="hero-meta">
+            <span class="hero-pill">{hero_kpi}</span>
+            <span>Periode {hero_start_date} — {hero_end_date}</span>
+            <span>·</span>
+            <span>Prepared by Yusuf Zulkarnaen</span>
         </div>
     </div>
 </div>
@@ -1166,7 +1381,7 @@ with tab6:
 
         if not map_df.empty:
             st.subheader("🗺️ Peta 3D Persebaran Logistik")
-            st.markdown("<p style='color:#a8b2d1; font-size:0.9rem;'>Warna teal ke emas dan tinggi pilar menandakan tingginya jumlah resi. (Bisa di-zoom, geser, klik kanan tahan untuk memutar 3D)</p>", unsafe_allow_html=True)
+            st.markdown("<p style='color:#74817B; font-size:0.9rem;'>Warna teal ke emas dan tinggi pilar menandakan tingginya jumlah resi. (Bisa di-zoom, geser, klik kanan tahan untuk memutar 3D)</p>", unsafe_allow_html=True)
 
             max_resi = map_df['Total Resi'].max()
             min_resi = map_df['Total Resi'].min()
@@ -1203,11 +1418,11 @@ with tab6:
             r = pdk.Deck(
                 layers=[layer], initial_view_state=view_state,
                 tooltip={
-                    "html": "<b style='color:#64ffda;'>📍 {Destination}</b><br/>📦 Resi: {Total Resi}<br/>💰 Rev: Rp {Revenue}",
+                    "html": "<b style='color:#D7C5A4;'>📍 {Destination}</b><br/>📦 Resi: {Total Resi}<br/>💰 Rev: Rp {Revenue}",
                     "style": {
-                        "backgroundColor": "rgba(15, 32, 39, 0.95)",
-                        "color": "#e6f1ff",
-                        "border": "1px solid rgba(100, 255, 218, 0.4)",
+                        "backgroundColor": "rgba(29, 57, 50, 0.97)",
+                        "color": "#F0F1ED",
+                        "border": "1px solid rgba(184, 148, 91, 0.45)",
                         "borderRadius": "10px",
                         "padding": "10px 14px",
                         "fontFamily": "'Plus Jakarta Sans', sans-serif",
@@ -1243,7 +1458,7 @@ with tab6:
 # ==========================================
 with tab7:
     st.header(f"🚀 Pertumbuhan Bisnis - {selected_kpi.upper()}")
-    st.markdown(f"<p style='color:#a8b2d1 !important;'>Menarik data {selected_kpi} dari seluruh file (tidak terpengaruh rentang tanggal di sidebar).</p>", unsafe_allow_html=True)
+    st.markdown(f"<p style='color:#74817B !important;'>Menarik data {selected_kpi} dari seluruh file (tidak terpengaruh rentang tanggal di sidebar).</p>", unsafe_allow_html=True)
 
     if not df_kpi_only.empty:
         df_tren = df_kpi_only.copy()
@@ -1306,7 +1521,7 @@ with tab7:
 
             st.markdown("<br>", unsafe_allow_html=True)
             st.subheader("👥 Customer Baru vs Customer Hilang (Churn)")
-            st.markdown(f"<p style='color:#a8b2d1; font-size:0.9rem;'>Membandingkan customer unik yang order di <b>{periode_prev['Periode']}</b> vs <b>{periode_now['Periode']}</b>.</p>", unsafe_allow_html=True)
+            st.markdown(f"<p style='color:#74817B; font-size:0.9rem;'>Membandingkan customer unik yang order di <b>{periode_prev['Periode']}</b> vs <b>{periode_now['Periode']}</b>.</p>", unsafe_allow_html=True)
 
             df_cust_period = df_tren[df_tren['Customer'] != '-']
             cust_prev = set(df_cust_period[df_cust_period['Sort_Bulan'] == periode_prev['Sort_Bulan']]['Customer'].unique())
@@ -1350,7 +1565,7 @@ with tab7:
 # ==========================================
 with tab8:
     st.header("🌐 Executive Summary (Master Global)")
-    st.markdown("<p style='color:#a8b2d1 !important;'>Tabel ini <b>kebal terhadap filter Sidebar</b>. Menarik SEMUA data dari SEMUA file untuk membandingkan kinerja antar pilar KPI secara menyeluruh.</p>", unsafe_allow_html=True)
+    st.markdown("<p style='color:#74817B !important;'>Tabel ini <b>kebal terhadap filter Sidebar</b>. Menarik SEMUA data dari SEMUA file untuk membandingkan kinerja antar pilar KPI secara menyeluruh.</p>", unsafe_allow_html=True)
 
     tot_rev_global = df_global['Revenue'].sum()
     tot_resi_global = len(df_global)
